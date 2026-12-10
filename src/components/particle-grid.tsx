@@ -101,10 +101,10 @@ export function ParticleGrid({
 
     // Helper to get particle at grid coordinate
     const getParticleAt = (c: number, r: number) => {
-      const { cols } = gridDimsRef.current;
-      if (c < 0 || r < 0 || c >= cols) return null;
+      const { cols, rows } = gridDimsRef.current;
+      if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
       // Particles are stored in column-major order: index = c * rows + r
-      const idx = c * gridDimsRef.current.rows + r;
+      const idx = c * rows + r;
       return particlesRef.current[idx] ?? null;
     };
 

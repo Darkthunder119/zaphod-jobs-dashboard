@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, useCallback } from "react";
+import { useState, useMemo, useRef } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -57,9 +57,19 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
 
-  const containerRef = useRef<HTMLDivElement>(null);
   const statsRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
+
+  // Memoised counts — must be before early returns (Rules of Hooks)
+  const counts = useMemo(() => {
+    return {
+      remote: jobs.filter((j) => j.workplace_mode === "remote").length,
+      hybrid: jobs.filter((j) => j.workplace_mode === "hybrid").length,
+      onsite: jobs.filter((j) => j.workplace_mode === "onsite").length,
+    };
+  }, [jobs]);
+
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useGSAP(
     () => {
@@ -267,14 +277,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
       </div>
     );
   }
-
-  const counts = useMemo(() => {
-    return {
-      remote: jobs.filter((j) => j.workplace_mode === "remote").length,
-      hybrid: jobs.filter((j) => j.workplace_mode === "hybrid").length,
-      onsite: jobs.filter((j) => j.workplace_mode === "onsite").length,
-    };
-  }, [jobs]);
 
   const rowCount = table.getRowModel().rows.length;
   const totalJobs = jobs.length;
