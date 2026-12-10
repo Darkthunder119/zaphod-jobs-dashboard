@@ -105,6 +105,15 @@ export default function LoginPage() {
                 aria-live="polite"
                 className="space-y-4 rounded-lg border border-green-200 bg-green-50/90 p-6 text-center backdrop-blur-sm dark:border-green-900 dark:bg-green-950/90"
               >
+                {error && (
+                  <div
+                    role="alert"
+                    aria-live="assertive"
+                    className="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"
+                  >
+                    {error}
+                  </div>
+                )}
                 <Mail
                   className="mx-auto h-8 w-8 text-green-600 dark:text-green-400"
                   aria-hidden="true"
@@ -123,6 +132,7 @@ export default function LoginPage() {
                     onClick={() => {
                       setSent(false);
                       setEmail("");
+                      setError("");
                     }}
                     className="cursor-pointer rounded-md border border-green-300 bg-white/80 px-3 py-2 text-sm font-medium text-green-800 hover:bg-white focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-colors dark:border-green-800 dark:bg-green-900/50 dark:text-green-200 dark:hover:bg-green-900"
                   >
@@ -132,9 +142,18 @@ export default function LoginPage() {
                     type="button"
                     onClick={handleSubmit}
                     disabled={loading}
-                    className="cursor-pointer rounded-md bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    aria-label={loading ? "Resending magic link..." : "Resend magic link"}
+                    aria-busy={loading}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Resend link
+                    {loading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        <span>Sending…</span>
+                      </>
+                    ) : (
+                      <span>Resend link</span>
+                    )}
                   </button>
                 </div>
               </div>
