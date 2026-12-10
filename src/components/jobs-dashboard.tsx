@@ -31,6 +31,12 @@ const workplaceModeColors: Record<string, string> = {
   onsite: "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200",
 };
 
+const workplaceModeLabels: Record<string, string> = {
+  remote: "Remote",
+  hybrid: "Hybrid",
+  onsite: "On-site",
+};
+
 interface JobsDashboardProps {
   userEmail: string;
 }
@@ -73,13 +79,14 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         header: "Workplace",
         cell: ({ row }) => {
           const mode = row.getValue("workplace_mode") as string | null;
-          if (!mode) return "—";
+          if (!mode) return <span aria-label="Workplace mode not specified">—</span>;
           return (
             <span
               className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
                 workplaceModeColors[mode] ||
                 "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200"
               }`}
+              aria-label={`Workplace mode: ${workplaceModeLabels[mode] || mode}`}
             >
               {mode}
             </span>
@@ -113,15 +120,18 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         header: "Apply",
         cell: ({ row }) => {
           const url = row.getValue("apply_url") as string | null;
-          if (!url) return "—";
+          if (!url) return <span aria-label="No application link">—</span>;
+          const company = row.getValue("company_name") as string;
           return (
             <a
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+              className="inline-flex cursor-pointer items-center gap-1 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 rounded px-1"
+              aria-label={`Apply to ${company} (opens in new tab)`}
             >
-              Link <ExternalLink className="h-3 w-3" />
+              <span>Apply</span>
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
           );
         },
@@ -133,9 +143,13 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         header: "Notes",
         cell: ({ row }) => {
           const notes = row.getValue("notes") as string | null;
-          if (!notes) return "—";
+          if (!notes) return <span aria-label="No notes">—</span>;
           return (
-            <span className="max-w-xs truncate block" title={notes}>
+            <span
+              className="max-w-xs truncate block"
+              title={notes}
+              aria-label={`Notes: ${notes}`}
+            >
               {notes}
             </span>
           );
@@ -182,15 +196,25 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      <div
+        className="flex min-h-screen items-center justify-center"
+        role="status"
+        aria-live="polite"
+        aria-label="Loading jobs data"
+      >
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden="true" />
+        <span className="sr-only">Loading jobs...</span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div
+        className="flex min-h-screen items-center justify-center"
+        role="alert"
+        aria-live="assertive"
+      >
         <div className="text-center">
           <p className="text-red-600 dark:text-red-400">Error loading jobs</p>
           <p className="text-sm text-muted-foreground mt-1">
@@ -201,8 +225,22 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     );
   }
 
+  const rowCount = table.getRowModel().rows.length;
+  const totalJobs = jobs.length;
+  const remoteCount = jobs.filter((j) => j.workplace_mode === "remote").length;
+  const hybridCount = jobs.filter((j) => j.workplace_mode === "hybrid").length;
+  const onsiteCount = jobs.filter((j) => j.workplace_mode === "onsite").length;
+
   return (
     <div className="min-h-full bg-background">
+      {/* Skip link for keyboard users */}
+      <a
+        href="#jobs-table"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-4 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
+      >
+        Skip to jobs table
+      </a>
+
       {/* Header */}
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
@@ -210,13 +248,16 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
             <h1 className="text-xl font-bold text-foreground">
               Zaphod Jobs Dashboard
             </h1>
-            <p className="text-sm text-muted-foreground">{userEmail}</p>
+            <p className="text-sm text-muted-foreground" aria-label={`Signed in as ${userEmail}`}>
+              {userEmail}
+            </p>
           </div>
           <button
             onClick={handleLogout}
-            className="inline-flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            aria-label="Sign out of your account"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4" aria-hidden="true" />
             Sign out
           </button>
         </div>
@@ -224,68 +265,94 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {/* Stats */}
-        <div className="mb-6 grid grid-cols-3 gap-4 sm:grid-cols-5">
+        <div
+          className="mb-6 grid grid-cols-3 gap-4 sm:grid-cols-5"
+          role="region"
+          aria-label="Job statistics"
+        >
           <div className="rounded-lg border border-border bg-card p-4">
             <p className="text-sm font-medium text-muted-foreground">
               Total Jobs
             </p>
-            <p className="mt-1 text-2xl font-bold text-foreground">
-              {jobs.length}
+            <p
+              className="mt-1 text-2xl font-bold text-foreground"
+              aria-label={`${totalJobs} total jobs`}
+            >
+              {totalJobs}
             </p>
           </div>
           <div className="rounded-lg border border-border bg-card p-4">
             <p className="text-sm font-medium text-muted-foreground">Remote</p>
-            <p className="mt-1 text-2xl font-bold text-blue-600 dark:text-blue-400">
-              {jobs.filter((j) => j.workplace_mode === "remote").length}
+            <p
+              className="mt-1 text-2xl font-bold text-blue-600 dark:text-blue-400"
+              aria-label={`${remoteCount} remote jobs`}
+            >
+              {remoteCount}
             </p>
           </div>
           <div className="rounded-lg border border-border bg-card p-4">
             <p className="text-sm font-medium text-muted-foreground">Hybrid</p>
-            <p className="mt-1 text-2xl font-bold text-purple-600 dark:text-purple-400">
-              {jobs.filter((j) => j.workplace_mode === "hybrid").length}
+            <p
+              className="mt-1 text-2xl font-bold text-purple-600 dark:text-purple-400"
+              aria-label={`${hybridCount} hybrid jobs`}
+            >
+              {hybridCount}
             </p>
           </div>
           <div className="rounded-lg border border-border bg-card p-4">
             <p className="text-sm font-medium text-muted-foreground">Onsite</p>
-            <p className="mt-1 text-2xl font-bold text-orange-600 dark:text-orange-400">
-              {jobs.filter((j) => j.workplace_mode === "onsite").length}
+            <p
+              className="mt-1 text-2xl font-bold text-orange-600 dark:text-orange-400"
+              aria-label={`${onsiteCount} on-site jobs`}
+            >
+              {onsiteCount}
             </p>
           </div>
           <div className="rounded-lg border border-border bg-card p-4">
             <p className="text-sm font-medium text-muted-foreground">
               Showing
             </p>
-            <p className="mt-1 text-2xl font-bold text-foreground">
-              {table.getRowModel().rows.length}
+            <p
+              className="mt-1 text-2xl font-bold text-foreground"
+              aria-label={`Showing ${rowCount} of ${totalJobs} jobs`}
+            >
+              {rowCount}
             </p>
           </div>
         </div>
 
         {/* Filters */}
-        <div className="mb-4 space-y-3">
+        <div className="mb-4 space-y-3" role="search" aria-label="Job filters">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <input
                 type="text"
                 value={globalFilter}
                 onChange={(e) => setGlobalFilter(e.target.value)}
                 placeholder="Search title, company, location..."
-                className="w-full rounded-md border border-input bg-background py-2 pl-10 pr-4 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                aria-label="Search jobs by title, company, or location"
+                className="w-full rounded-md border border-input bg-background py-2 pl-10 pr-10 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary cursor-text"
               />
               {globalFilter && (
                 <button
                   onClick={() => setGlobalFilter("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 rounded-full p-0.5"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  <span className="sr-only">Clear search</span>
                 </button>
               )}
             </div>
 
             <div className="flex items-center gap-2">
-              <Filter className="h-4 w-4 text-muted-foreground" />
-              <div className="flex gap-1">
+              <Filter className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <div
+                className="flex gap-1"
+                role="group"
+                aria-label="Filter by workplace mode"
+              >
                 {workplaceModes.map((mode) => (
                   <button
                     key={mode}
@@ -302,7 +369,9 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
                         return [...rest, { id: "workplace_mode", value: next }];
                       });
                     }}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    aria-pressed={currentWorkplaceFilter.includes(mode)}
+                    aria-label={`Filter by ${workplaceModeLabels[mode]} workplace mode`}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 ${
                       currentWorkplaceFilter.includes(mode)
                         ? workplaceModeColors[mode]
                         : "border border-input bg-background text-muted-foreground hover:text-foreground"
@@ -316,8 +385,12 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           </div>
 
           {activeFilters.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground">Filters:</span>
+            <div
+              className="flex flex-wrap items-center gap-2"
+              aria-live="polite"
+              aria-label="Active filters"
+            >
+              <span className="text-xs text-muted-foreground">Active filters:</span>
               {activeFilters.map((filter) => (
                 <span
                   key={filter.id}
@@ -330,8 +403,11 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
                         prev.filter((f) => f.id !== filter.id)
                       )
                     }
+                    aria-label={`Remove ${filter.id} filter`}
+                    className="cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 rounded-full p-0.5"
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    <span className="sr-only">Remove filter</span>
                   </button>
                 </span>
               ))}
@@ -340,60 +416,97 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         </div>
 
         {/* Table */}
-        <div className="overflow-hidden rounded-lg border border-border shadow-sm">
+        <div
+          id="jobs-table"
+          className="overflow-hidden rounded-lg border border-border shadow-sm"
+          role="region"
+          aria-label="Jobs table"
+          tabIndex={0}
+        >
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table
+              className="w-full text-left text-sm"
+              role="table"
+              aria-label="List of job postings"
+            >
+              <caption className="sr-only">
+                Job postings table with {rowCount} of {totalJobs} jobs shown.
+                Use column headers to sort. Use the search and filter controls above to filter results.
+              </caption>
               <thead className="bg-muted/50">
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <th
-                        key={header.id}
-                        className="px-4 py-3 font-semibold text-foreground"
-                      >
-                        {header.isPlaceholder ? null : (
-                          <div
-                            className={`flex items-center gap-1 ${
-                              header.column.getCanSort()
-                                ? "cursor-pointer select-none"
-                                : ""
-                            }`}
-                            onClick={header.column.getToggleSortingHandler()}
-                          >
-                            {header.column.columnDef.header?.toString()}
-                            {header.column.getCanSort() && (
-                              <span className="ml-1">
-                                {header.column.getIsSorted() === "asc" ? (
+                    {headerGroup.headers.map((header) => {
+                      const canSort = header.column.getCanSort();
+                      const sortDirection = header.column.getIsSorted();
+                      return (
+                        <th
+                          key={header.id}
+                          scope="col"
+                          className="px-4 py-3 font-semibold text-foreground"
+                          aria-sort={
+                            canSort
+                              ? sortDirection === "asc"
+                                ? "ascending"
+                                : sortDirection === "desc"
+                                ? "descending"
+                                : "none"
+                              : undefined
+                          }
+                        >
+                          {header.isPlaceholder ? null : canSort ? (
+                            <button
+                              onClick={header.column.getToggleSortingHandler()}
+                              className="flex cursor-pointer items-center gap-1 select-none focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded px-1 -ml-1"
+                              aria-label={`Sort by ${header.column.columnDef.header?.toString()}. Current sort: ${
+                                sortDirection === "asc"
+                                  ? "ascending"
+                                  : sortDirection === "desc"
+                                  ? "descending"
+                                  : "none"
+                              }`}
+                            >
+                              <span>{header.column.columnDef.header?.toString()}</span>
+                              <span className="ml-1" aria-hidden="true">
+                                {sortDirection === "asc" ? (
                                   <ArrowUp className="h-3 w-3" />
-                                ) : header.column.getIsSorted() === "desc" ? (
+                                ) : sortDirection === "desc" ? (
                                   <ArrowDown className="h-3 w-3" />
                                 ) : (
                                   <ArrowUpDown className="h-3 w-3 text-muted-foreground" />
                                 )}
                               </span>
-                            )}
-                          </div>
-                        )}
-                      </th>
-                    ))}
+                            </button>
+                          ) : (
+                            <span>{header.column.columnDef.header?.toString()}</span>
+                          )}
+                        </th>
+                      );
+                    })}
                   </tr>
                 ))}
               </thead>
               <tbody className="divide-y divide-border bg-card">
-                {table.getRowModel().rows.length === 0 ? (
+                {rowCount === 0 ? (
                   <tr>
                     <td
                       colSpan={columns.length}
                       className="px-4 py-12 text-center text-muted-foreground"
+                      role="status"
+                      aria-live="polite"
                     >
-                      {jobs.length === 0
+                      {totalJobs === 0
                         ? "No jobs found. Add some to your Supabase table!"
-                        : "No jobs match your filters."}
+                        : "No jobs match your current filters. Try adjusting your search or filter criteria."}
                     </td>
                   </tr>
                 ) : (
-                  table.getRowModel().rows.map((row) => (
-                    <tr key={row.id} className="hover:bg-muted/50">
+                  table.getRowModel().rows.map((row, rowIndex) => (
+                    <tr
+                      key={row.id}
+                      className="hover:bg-muted/50"
+                      aria-rowindex={rowIndex + 1}
+                    >
                       {row.getVisibleCells().map((cell) => (
                         <td key={cell.id} className="px-4 py-3">
                           {cell.renderValue() as React.ReactNode}
@@ -405,6 +518,14 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               </tbody>
             </table>
           </div>
+        </div>
+
+        {/* Results summary for screen readers */}
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          Showing {rowCount} of {totalJobs} jobs
+          {globalFilter && ` filtered by search term "${globalFilter}"`}
+          {currentWorkplaceFilter.length > 0 &&
+            ` filtered by workplace modes: ${currentWorkplaceFilter.join(", ")}`}
         </div>
       </main>
     </div>
