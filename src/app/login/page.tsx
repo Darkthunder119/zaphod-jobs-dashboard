@@ -1,14 +1,58 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { ParticleGrid } from "@/components/particle-grid";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useTheme } from "@/components/theme-provider";
 import { Mail, Loader2, ArrowRight } from "lucide-react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+
+gsap.registerPlugin(useGSAP);
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+
+  const { isDark, toggleTheme } = useTheme();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      // Title animation
+      gsap.fromTo(
+        titleRef.current?.children || [],
+        { y: 40, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 1,
+          stagger: 0.15,
+          ease: "power3.out",
+          delay: 0.2,
+        }
+      );
+
+      // Form animation
+      gsap.fromTo(
+        formRef.current,
+        { y: 30, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.8,
+          ease: "power3.out",
+          delay: 0.6,
+        }
+      );
+    },
+    { scope: containerRef }
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,102 +77,119 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center px-4">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">
-            Zaphod Jobs
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Sign in to view your job dashboard
-          </p>
-        </div>
+    <div ref={containerRef} className="relative min-h-full">
+      {/* Particle background */}
+      <ParticleGrid isDark={isDark} className="z-0" />
 
-        {sent ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className="rounded-lg border border-green-200 bg-green-50 p-6 text-center dark:border-green-900 dark:bg-green-950"
-          >
-            <Mail
-              className="mx-auto h-8 w-8 text-green-600 dark:text-green-400"
-              aria-hidden="true"
-            />
-            <h2 className="mt-3 text-lg font-medium text-green-900 dark:text-green-100">
-              Check your email
-            </h2>
-            <p className="mt-1 text-sm text-green-700 dark:text-green-300">
-              We sent a magic link to{" "}
-              <strong aria-label={`Email address: ${email}`}>{email}</strong>.
-              Click it to sign in.
+      {/* Theme toggle */}
+      <div className="absolute top-4 right-4 z-20">
+        <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
+      </div>
+
+      {/* Content */}
+      <div className="relative z-10 flex min-h-full flex-col items-center justify-center px-4 py-12">
+        <div className="w-full max-w-md space-y-8">
+          <div ref={titleRef} className="text-center">
+            <h1 className="text-4xl font-bold tracking-tight text-foreground">
+              Zaphod Jobs
+            </h1>
+            <p className="mt-3 text-base text-muted-foreground">
+              Track and manage your job search
             </p>
           </div>
-        ) : (
-          <form
-            onSubmit={handleSubmit}
-            className="space-y-4"
-            aria-label="Sign in form"
-          >
-            {/* Error message */}
-            <div aria-live="assertive" role="alert">
-              {error && (
-                <div className="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-                  {error}
-                </div>
-              )}
-            </div>
 
-            <div>
-              <label
-                htmlFor="email"
-                className="block text-sm font-medium text-foreground"
+          <div ref={formRef}>
+            {sent ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-lg border border-green-200 bg-green-50/90 p-6 text-center backdrop-blur-sm dark:border-green-900 dark:bg-green-950/90"
               >
-                Email address{" "}
-                <span aria-label="required" className="text-red-500">
-                  *
-                </span>
-              </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                aria-required="true"
-                aria-describedby={error ? "email-error" : undefined}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary cursor-text"
-              />
-            </div>
+                <Mail
+                  className="mx-auto h-8 w-8 text-green-600 dark:text-green-400"
+                  aria-hidden="true"
+                />
+                <h2 className="mt-3 text-lg font-medium text-green-900 dark:text-green-100">
+                  Check your email
+                </h2>
+                <p className="mt-1 text-sm text-green-700 dark:text-green-300">
+                  We sent a magic link to{" "}
+                  <strong aria-label={`Email address: ${email}`}>{email}</strong>
+                  . Click it to sign in.
+                </p>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSubmit}
+                className="space-y-4 rounded-2xl border border-border/50 bg-card/80 p-8 shadow-xl backdrop-blur-sm"
+                aria-label="Sign in form"
+              >
+                {/* Error message */}
+                <div aria-live="assertive" role="alert">
+                  {error && (
+                    <div className="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+                      {error}
+                    </div>
+                  )}
+                </div>
 
-            <button
-              type="submit"
-              disabled={loading || !email}
-              aria-label={
-                loading ? "Sending magic link..." : "Send magic link to email"
-              }
-              aria-busy={loading}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? (
-                <>
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
+                <div>
+                  <label
+                    htmlFor="email"
+                    className="block text-sm font-medium text-foreground"
+                  >
+                    Email address{" "}
+                    <span aria-label="required" className="text-red-500">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    aria-required="true"
+                    aria-describedby={error ? "email-error" : undefined}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="mt-2 block w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-text"
                   />
-                  <span>Sending...</span>
-                </>
-              ) : (
-                <>
-                  Send magic link
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </>
-              )}
-            </button>
-          </form>
-        )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || !email}
+                  aria-label={
+                    loading ? "Sending magic link..." : "Send magic link to email"
+                  }
+                  aria-busy={loading}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2
+                        className="h-4 w-4 animate-spin"
+                        aria-hidden="true"
+                      />
+                      <span>Sending...</span>
+                    </>
+                  ) : (
+                    <>
+                      Send magic link
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </>
+                  )}
+                </button>
+
+                <p className="text-center text-xs text-muted-foreground">
+                  No password needed. We&apos;ll send you a secure magic link.
+                </p>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
