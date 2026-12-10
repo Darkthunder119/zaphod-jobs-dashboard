@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, useCallback } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -61,6 +61,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
   const statsRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   // Memoised counts — must be before early returns (Rules of Hooks)
   const counts = useMemo(() => {
@@ -104,6 +105,18 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     },
     { scope: containerRef }
   );
+
+  // Keyboard shortcut: Cmd/Ctrl + K focuses search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const supabase = useMemo(() => createClient(), []);
 
@@ -255,14 +268,43 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
   if (isLoading) {
     return (
-      <div
-        className="flex min-h-screen items-center justify-center"
-        role="status"
-        aria-live="polite"
-        aria-label="Loading jobs data"
-      >
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden="true" />
-        <span className="sr-only">Loading jobs...</span>
+      <div className="min-h-full bg-background" role="status" aria-live="polite" aria-label="Loading jobs data">
+        {/* Header skeleton */}
+        <header className="border-b border-border bg-card">
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
+            <div className="space-y-2">
+              <div className="h-6 w-48 animate-pulse rounded-md bg-muted" />
+              <div className="h-4 w-32 animate-pulse rounded-md bg-muted" />
+            </div>
+            <div className="flex gap-2">
+              <div className="h-9 w-9 animate-pulse rounded-full bg-muted" />
+              <div className="h-9 w-24 animate-pulse rounded-md bg-muted" />
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+          {/* Stats skeleton */}
+          <div className="grid grid-cols-3 gap-4 sm:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="rounded-lg border border-border bg-card p-4 shadow-sm space-y-2">
+                <div className="h-4 w-20 animate-pulse rounded-md bg-muted" />
+                <div className="h-8 w-12 animate-pulse rounded-md bg-muted" />
+              </div>
+            ))}
+          </div>
+          {/* Search + filter skeleton */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="h-10 flex-1 animate-pulse rounded-lg bg-muted" />
+            <div className="h-8 w-48 animate-pulse rounded-full bg-muted" />
+          </div>
+          {/* Table skeleton */}
+          <div className="rounded-lg border border-border shadow-sm">
+            <div className="h-10 bg-muted/50" />
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-12 border-t border-border bg-card" />
+            ))}
+          </div>
+        </main>
       </div>
     );
   }
@@ -274,11 +316,17 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         role="alert"
         aria-live="assertive"
       >
-        <div className="text-center">
+        <div className="text-center space-y-4">
           <p className="text-red-600 dark:text-red-400">Error loading jobs</p>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-sm text-muted-foreground">
             {error.message}
           </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:ring-offset-2 transition-colors"
+          >
+            Retry
+          </button>
         </div>
       </div>
     );
@@ -388,13 +436,17 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <input
+                ref={searchRef}
                 type="text"
                 value={globalFilter}
                 onChange={(e) => setGlobalFilter(e.target.value)}
                 placeholder="Search title, company, location..."
                 aria-label="Search jobs by title, company, or location"
-                className="w-full rounded-lg border border-input bg-background py-2.5 pl-10 pr-10 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-text"
+                className="w-full rounded-lg border border-input bg-background py-2.5 pl-10 pr-24 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-text"
               />
+              <kbd className="pointer-events-none absolute right-10 top-1/2 hidden -translate-y-1/2 items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+                <span className="text-xs">⌘</span>K
+              </kbd>
               {globalFilter && (
                 <button
                   onClick={() => setGlobalFilter("")}
@@ -557,7 +609,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
                       aria-live="polite"
                     >
                       {totalJobs === 0
-                        ? "No jobs found. Add some to your Supabase table!"
+                        ? "Your job list is empty. Add your first job to get started!"
                         : "No jobs match your current filters. Try adjusting your search or filter criteria."}
                     </td>
                   </tr>

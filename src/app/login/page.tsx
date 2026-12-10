@@ -11,8 +11,13 @@ import { useGSAP } from "@gsap/react";
 
 gsap.registerPlugin(useGSAP);
 
+function isEmailValid(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 export default function LoginPage() {
   const [email, setEmail] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
@@ -193,17 +198,33 @@ export default function LoginPage() {
                     autoComplete="email"
                     required
                     aria-required="true"
-                    aria-describedby={error ? "email-error" : undefined}
+                    aria-describedby={
+                      (error || (emailTouched && !isEmailValid(email))) ? "email-error" : undefined
+                    }
+                    aria-invalid={emailTouched && !isEmailValid(email)}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (emailTouched) setEmailTouched(false);
+                    }}
+                    onBlur={() => setEmailTouched(true)}
                     placeholder="you@example.com"
-                    className="mt-2 block w-full rounded-lg border border-input bg-background px-3.5 py-2.5 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-text"
+                    className={`mt-2 block w-full rounded-lg border bg-background px-3.5 py-2.5 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-text ${
+                      emailTouched && !isEmailValid(email)
+                        ? "border-red-500 focus:border-red-500 focus:ring-red-500/20"
+                        : "border-input focus:border-primary"
+                    }`}
                   />
+                  {emailTouched && !isEmailValid(email) && (
+                    <p id="email-error" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                      Please enter a valid email address.
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="submit"
-                  disabled={loading || !email}
+                  disabled={loading || !isEmailValid(email)}
                   aria-label={
                     loading ? "Sending magic link..." : "Send magic link to email"
                   }
