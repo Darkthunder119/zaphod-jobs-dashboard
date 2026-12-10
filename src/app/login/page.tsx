@@ -59,31 +59,34 @@ export default function LoginPage() {
     { scope: containerRef }
   );
 
-  const supabase = useMemo(() => createClient(), []);
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
 
-  const handleSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      setLoading(true);
-      setError("");
-
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
-
-      if (error) {
-        setError(error.message);
-      } else {
-        setSent(true);
-      }
-
+    // Client-side validation guard
+    if (!isEmailValid(email)) {
+      setError("Please enter a valid email address.");
       setLoading(false);
-    },
-    [email, supabase]
-  );
+      return;
+    }
+
+    setLoading(true);
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+
+    if (error) {
+      setError(error.message);
+    } else {
+      setSent(true);
+    }
+
+    setLoading(false);
+  };
 
   return (
     <div ref={containerRef} className="relative min-h-full">
@@ -224,7 +227,7 @@ export default function LoginPage() {
 
                 <button
                   type="submit"
-                  disabled={loading || !isEmailValid(email)}
+                  disabled={loading}
                   aria-label={
                     loading ? "Sending magic link..." : "Send magic link to email"
                   }

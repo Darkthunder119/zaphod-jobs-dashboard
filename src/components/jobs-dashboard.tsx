@@ -49,7 +49,7 @@ interface JobsDashboardProps {
 }
 
 export function JobsDashboard({ userEmail }: JobsDashboardProps) {
-  const { data: jobs = [], isLoading, error } = useJobs();
+  const { data: jobs = [], isLoading, error, refetch } = useJobs();
   const router = useRouter();
   const { isDark, toggleTheme } = useTheme();
   const [sorting, setSorting] = useState<SortingState>([
@@ -322,7 +322,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
             {error.message}
           </p>
           <button
-            onClick={() => window.location.reload()}
+            onClick={() => refetch()}
             className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:ring-offset-2 transition-colors"
           >
             Retry
