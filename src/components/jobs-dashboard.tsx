@@ -26,6 +26,8 @@ import {
   ExternalLink,
   X,
   Eye,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -50,11 +52,100 @@ const dayFormatter = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 
-/** "Dec 10, 2026" instead of a raw timestamp; falls back gracefully on bad input. */
-function formatDay(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : dayFormatter.format(date);
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Parses date-only values at local midnight (a bare `new Date("YYYY-MM-DD")` is UTC). */
+function parseDate(value: string): Date | null {
+  const date = new Date(
+    DATE_ONLY_PATTERN.test(value) ? `${value}T00:00:00` : value
+  );
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function DateCell({ value }: { value: string | null }) {
+  const date = value ? parseDate(value) : null;
+  if (!value || !date) {
+    return <span aria-label="Date not available">—</span>;
+  }
+  return <time dateTime={value}>{dayFormatter.format(date)}</time>;
+}
+
+interface DismissCheckboxProps {
+  job: Job;
+  pending: boolean;
+  onToggle: (jobId: number, dismissed: boolean) => void;
+}
+
+function DismissCheckbox({ job, pending, onToggle }: DismissCheckboxProps) {
+  const label = `${job.is_dismissed ? "Restore" : "Dismiss"} ${job.title} at ${job.company_name}`;
+  return (
+    <input
+      type="checkbox"
+      checked={job.is_dismissed}
+      disabled={pending}
+      onChange={(e) => onToggle(job.id, e.target.checked)}
+      aria-label={label}
+      data-dismiss-checkbox
+      className="h-4 w-4 cursor-pointer rounded accent-zinc-900 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40 dark:accent-zinc-100"
+    />
+  );
+}
+
+interface EmptyResultsMessageProps {
+  jobsCount: number;
+  visibleCount: number;
+  hasFilters: boolean;
+}
+
+function EmptyResultsMessage({
+  jobsCount,
+  visibleCount,
+  hasFilters,
+}: EmptyResultsMessageProps) {
+  if (jobsCount === 0) {
+    return <>Your job list is empty. Add your first job to get started!</>;
+  }
+  if (visibleCount === 0 && !hasFilters) {
+    return (
+      <>
+        No active jobs — everything is dismissed. Turn on &quot;Show
+        dismissed&quot; to review or restore them.
+      </>
+    );
+  }
+  return (
+    <>
+      No jobs match your current filters. Try adjusting your search or filter
+      criteria.
+    </>
+  );
+}
+
+function useVisibleJobs(jobs: Job[], showDismissed: boolean) {
+  const activeJobs = useMemo(() => jobs.filter((j) => !j.is_dismissed), [jobs]);
+  const visibleJobs = useMemo(
+    () => (showDismissed ? jobs : activeJobs),
+    [jobs, activeJobs, showDismissed]
+  );
+  const counts = useMemo(
+    () => ({
+      remote: activeJobs.filter((j) => j.workplace_mode === "remote").length,
+      hybrid: activeJobs.filter((j) => j.workplace_mode === "hybrid").length,
+      onsite: activeJobs.filter((j) => j.workplace_mode === "onsite").length,
+    }),
+    [activeJobs]
+  );
+  return {
+    activeJobs,
+    visibleJobs,
+    dismissedCount: jobs.length - activeJobs.length,
+    counts,
+  };
+}
+
+interface JobsTableMeta {
+  pendingDismissIds: ReadonlySet<number>;
+  onDismissToggle: (jobId: number, dismissed: boolean) => void;
 }
 
 interface JobsDashboardProps {
@@ -75,42 +166,38 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
   const {
     mutate: dismissJob,
-    isPending: isDismissPending,
-    variables: dismissVariables,
     isError: isDismissError,
-    error: dismissError,
     reset: resetDismissError,
   } = useSetJobDismissed();
-  const pendingDismissJobId = isDismissPending ? dismissVariables?.jobId : undefined;
-
-  const handleDismissToggle = useCallback(
-    (jobId: number, dismissed: boolean) => {
-      dismissJob({ jobId, dismissed });
-    },
-    [dismissJob]
-  );
+  // Per-job pending set: a single mutation's isPending/variables only track
+  // the latest call, so concurrent dismissals would re-enable each other's
+  // checkboxes. Refs are read during render but written only in handlers.
+  const pendingDismissIdsRef = useRef(new Set<number>());
+  // Index of the checkbox that was focused when a row got dismissed; used to
+  // move focus to the next row after the dismissed row unmounts.
+  const dismissedFocusIndexRef = useRef<number | null>(null);
 
   const statsRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Dismissed jobs are hidden unless "Show dismissed" is on.
-  // These memos — like all hooks — must run before the early returns below.
-  const activeJobs = useMemo(() => jobs.filter((j) => !j.is_dismissed), [jobs]);
-  const visibleJobs = useMemo(
-    () => (showDismissed ? jobs : activeJobs),
-    [jobs, activeJobs, showDismissed]
+  const { activeJobs, visibleJobs, dismissedCount, counts } = useVisibleJobs(
+    jobs,
+    showDismissed
   );
-  const dismissedCount = jobs.length - activeJobs.length;
 
-  // Memoised counts — based on active (non-dismissed) jobs only
-  const counts = useMemo(() => {
-    return {
-      remote: activeJobs.filter((j) => j.workplace_mode === "remote").length,
-      hybrid: activeJobs.filter((j) => j.workplace_mode === "hybrid").length,
-      onsite: activeJobs.filter((j) => j.workplace_mode === "onsite").length,
-    };
-  }, [activeJobs]);
+  // Keep the page in range when dismissing shrinks the list
+  // (autoResetPageIndex is off, so TanStack won't do it for us).
+  useEffect(() => {
+    const lastPage = Math.max(
+      0,
+      Math.ceil(visibleJobs.length / pagination.pageSize) - 1
+    );
+    if (pagination.pageIndex > lastPage) {
+      setPagination((prev) => ({ ...prev, pageIndex: lastPage }));
+    }
+  }, [visibleJobs.length, pagination.pageIndex, pagination.pageSize]);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -165,6 +252,40 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     router.push("/login");
   }, [supabase, router]);
 
+  const handleDismissToggle = useCallback(
+    (jobId: number, dismissed: boolean) => {
+      const pending = pendingDismissIdsRef.current;
+      if (pending.has(jobId)) return;
+      // If this dismissal will unmount the row, remember where focus was so
+      // it can land on the next row's checkbox instead of <body>.
+      if (dismissed && !showDismissed) {
+        const boxes = Array.from(
+          document.querySelectorAll<HTMLInputElement>("[data-dismiss-checkbox]")
+        );
+        dismissedFocusIndexRef.current = boxes.indexOf(
+          document.activeElement as HTMLInputElement
+        );
+      }
+      pending.add(jobId);
+      dismissJob(
+        { jobId, dismissed },
+        { onSettled: () => pending.delete(jobId) }
+      );
+    },
+    [dismissJob, showDismissed]
+  );
+
+  useEffect(() => {
+    const index = dismissedFocusIndexRef.current;
+    if (index === null) return;
+    dismissedFocusIndexRef.current = null;
+    const boxes = Array.from(
+      document.querySelectorAll<HTMLInputElement>("[data-dismiss-checkbox]")
+    );
+    const target = boxes[Math.min(index, boxes.length - 1)];
+    (target ?? searchRef.current)?.focus();
+  });
+
   const columns = useMemo<ColumnDef<Job>[]>(
     () => [
       {
@@ -172,20 +293,14 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         header: "Dismissed",
         enableSorting: false,
         enableColumnFilter: false,
-        cell: ({ row }) => {
-          const job = row.original;
-          const label = job.is_dismissed
-            ? `Restore ${job.title} at ${job.company_name}`
-            : `Dismiss ${job.title} at ${job.company_name}`;
+        enableGlobalFilter: false,
+        cell: ({ row, table }) => {
+          const meta = table.options.meta as JobsTableMeta | undefined;
           return (
-            <input
-              type="checkbox"
-              checked={job.is_dismissed}
-              disabled={pendingDismissJobId === job.id}
-              onChange={(e) => handleDismissToggle(job.id, e.target.checked)}
-              aria-label={label}
-              title={label}
-              className="h-4 w-4 cursor-pointer rounded accent-zinc-900 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40 dark:accent-zinc-100"
+            <DismissCheckbox
+              job={row.original}
+              pending={meta?.pendingDismissIds.has(row.original.id) ?? false}
+              onToggle={meta?.onDismissToggle ?? handleDismissToggle}
             />
           );
         },
@@ -232,12 +347,9 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
       {
         accessorKey: "date_posted",
         header: "Date Posted",
-        cell: ({ row }) => {
-          const date = row.getValue("date_posted") as string | null;
-          return (
-            <time dateTime={date ?? undefined}>{formatDay(date)}</time>
-          );
-        },
+        cell: ({ row }) => (
+          <DateCell value={row.getValue("date_posted") as string | null} />
+        ),
       },
       {
         accessorKey: "salary",
@@ -292,15 +404,12 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
       {
         accessorKey: "created_at",
         header: "Added",
-        cell: ({ row }) => {
-          const date = row.getValue("created_at") as string | null;
-          return (
-            <time dateTime={date ?? undefined}>{formatDay(date)}</time>
-          );
-        },
+        cell: ({ row }) => (
+          <DateCell value={row.getValue("created_at") as string | null} />
+        ),
       },
     ],
-    [handleDismissToggle, pendingDismissJobId]
+    [handleDismissToggle]
   );
 
   const table = useReactTable({
@@ -316,6 +425,11 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     onColumnFiltersChange: setColumnFilters,
     onGlobalFilterChange: setGlobalFilter,
     onPaginationChange: setPagination,
+    autoResetPageIndex: false,
+    meta: {
+      pendingDismissIds: pendingDismissIdsRef.current,
+      onDismissToggle: handleDismissToggle,
+    } satisfies JobsTableMeta,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
@@ -574,7 +688,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               <button
                 onClick={() => setShowDismissed((prev) => !prev)}
                 aria-pressed={showDismissed}
-                aria-label="Show dismissed jobs"
+                aria-label={`Show dismissed jobs (${dismissedCount} dismissed)`}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 ${
                   showDismissed
                     ? "bg-secondary text-secondary-foreground"
@@ -583,6 +697,11 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               >
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                 Show dismissed ({dismissedCount})
+                {showDismissed ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -625,11 +744,9 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           >
             <span>
               Failed to update the dismissed state. Your change was reverted.
-              {dismissError ? ` (${dismissError.message})` : ""}
             </span>
             <button
               onClick={() => resetDismissError()}
-              aria-label="Dismiss error message"
               className="cursor-pointer rounded-full p-0.5 transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -718,29 +835,37 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
                       role="status"
                       aria-live="polite"
                     >
-                      {totalJobs === 0
-                        ? jobs.length === 0
-                          ? "Your job list is empty. Add your first job to get started!"
-                          : 'No active jobs — everything is dismissed. Turn on "Show dismissed" to review or restore them.'
-                        : "No jobs match your current filters. Try adjusting your search or filter criteria."}
+                      <EmptyResultsMessage
+                        jobsCount={jobs.length}
+                        visibleCount={totalJobs}
+                        hasFilters={
+                          globalFilter !== "" ||
+                          activeFilters.length > 0 ||
+                          showDismissed
+                        }
+                      />
                     </td>
                   </tr>
                 ) : (
-                  table.getRowModel().rows.map((row, rowIndex) => (
-                    <tr
-                      key={row.id}
-                      className={`transition-colors hover:bg-muted/50 ${
-                        row.original.is_dismissed ? "opacity-60" : ""
-                      }`}
-                      aria-rowindex={rowIndex + 1 + table.getHeaderGroups().length}
-                    >
-                      {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id} className="px-4 py-3">
-                          {cell.renderValue() as React.ReactNode}
-                        </td>
-                      ))}
-                    </tr>
-                  ))
+                  table.getRowModel().rows.map((row, rowIndex) => {
+                    return (
+                      <tr
+                        key={row.id}
+                        className={`transition-colors hover:bg-muted/50 ${
+                          row.original.is_dismissed ? "opacity-60" : ""
+                        }`}
+                        aria-rowindex={
+                          rowIndex + 1 + table.getHeaderGroups().length
+                        }
+                      >
+                        {row.getVisibleCells().map((cell) => (
+                          <td key={cell.id} className="px-4 py-3">
+                            {cell.renderValue() as React.ReactNode}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

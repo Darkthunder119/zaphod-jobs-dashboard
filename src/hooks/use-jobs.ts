@@ -7,6 +7,9 @@ import { type Database } from "@/lib/supabase/database.types";
 export type Job = Database["public"]["Tables"]["jobs"]["Row"];
 
 async function fetchJobs(): Promise<Job[]> {
+  // Reads are gated by RLS: the jobs table's "Allow authenticated reads"
+  // policy only lets signed-in users select rows. Any per-user scoping must
+  // live in that policy (or in a user_id column), not in this query.
   const supabase = createClient();
   const { data, error } = await supabase
     .from("jobs")
@@ -62,10 +65,20 @@ export function useSetJobDismissed() {
 
       return { previousJobs };
     },
-    onError: (_error, _variables, context) => {
-      if (context?.previousJobs) {
-        queryClient.setQueryData(["jobs"], context.previousJobs);
+    onError: (error, variables, context) => {
+      // Roll back only this job: other dismissals may still be in flight, and
+      // restoring a whole-list snapshot would clobber their optimistic state.
+      const previous = context?.previousJobs?.find((job) => job.id === variables.jobId);
+      if (previous) {
+        queryClient.setQueryData<Job[]>(["jobs"], (old) =>
+          old?.map((job) =>
+            job.id === variables.jobId
+              ? { ...job, is_dismissed: previous.is_dismissed }
+              : job
+          )
+        );
       }
+      console.error("Failed to update job dismissal:", error);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
