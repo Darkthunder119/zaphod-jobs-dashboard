@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
-function logCookieError(action: string, err: unknown) {
+function logCookieError(action: "set" | "remove", err: unknown) {
   console.error(`Failed to ${action} auth cookie:`, err);
 }
 

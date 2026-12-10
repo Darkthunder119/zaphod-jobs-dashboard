@@ -28,7 +28,18 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      <script>
+        {`
+          (function() {
+            var theme = localStorage.getItem("theme");
+            var isDark = theme === "dark" || (!theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+            document.documentElement.classList.toggle("dark", isDark);
+            document.documentElement.classList.toggle("light", !isDark);
+          })();
+        `}
+      </script>
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <ThemeProvider>
           <QueryProvider>{children}</QueryProvider>

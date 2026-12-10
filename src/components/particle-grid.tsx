@@ -163,7 +163,7 @@ export function ParticleGrid({
         }
       }
 
-      // Draw connections — only check grid neighbours (right, bottom-right, bottom, bottom-left)
+      // Draw connections — only check grid neighbours (right, bottom, bottom-right, bottom-left)
       // This cuts O(n²) down to O(n) while preserving the mesh look.
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
