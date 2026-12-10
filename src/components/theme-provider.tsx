@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 
 interface ThemeContextType {
   isDark: boolean;
@@ -24,12 +24,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setMounted(true);
-    // Check localStorage or system preference
+    // Respect the class already set by the anti-flicker script in layout.tsx
+    const hasDarkClass = document.documentElement.classList.contains("dark");
     const stored = localStorage.getItem("theme");
     if (stored) {
       setIsDark(stored === "dark");
     } else {
-      setIsDark(window.matchMedia("(prefers-color-scheme: dark)").matches);
+      setIsDark(hasDarkClass);
     }
   }, []);
 
@@ -38,7 +39,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     
     localStorage.setItem("theme", isDark ? "dark" : "light");
     
-    // Apply theme to document
     if (isDark) {
       document.documentElement.classList.add("dark");
       document.documentElement.classList.remove("light");
@@ -48,7 +48,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [isDark, mounted]);
 
-  const toggleTheme = () => setIsDark((prev) => !prev);
+  const toggleTheme = useCallback(() => setIsDark((prev) => !prev), []);
 
   return (
     <ThemeContext.Provider value={{ isDark, toggleTheme }}>

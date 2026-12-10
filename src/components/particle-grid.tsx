@@ -238,7 +238,9 @@ export function ParticleGrid({
 
     window.addEventListener("mousemove", onMouseMove);
     document.addEventListener("mouseleave", onMouseLeave);
-    window.addEventListener("resize", resize);
+
+    const resizeObserver = new ResizeObserver(() => resize());
+    resizeObserver.observe(container);
 
     // Start loop
     rafRef.current = requestAnimationFrame(tick);
@@ -253,7 +255,7 @@ export function ParticleGrid({
     return () => {
       window.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseleave", onMouseLeave);
-      window.removeEventListener("resize", resize);
+      resizeObserver.disconnect();
       cancelAnimationFrame(rafRef.current);
     };
   }, [mouseRadius, particleSpacing, isDark]);
