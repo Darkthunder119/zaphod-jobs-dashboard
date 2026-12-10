@@ -92,33 +92,28 @@ export function ParticleGrid({
       canvas.style.width = `${rect.width}px`;
       canvas.style.height = `${rect.height}px`;
 
-      // Reset context scale to DPR
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       dimsRef.current = { width: rect.width, height: rect.height };
       initParticles(rect.width, rect.height);
     };
 
-    // Helper to get particle at grid coordinate
     const getParticleAt = (c: number, r: number) => {
       const { cols, rows } = gridDimsRef.current;
       if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
-      // Particles are stored in column-major order: index = c * rows + r
+      // Particles stored in column-major order: index = c * rows + r
       const idx = c * rows + r;
       return particlesRef.current[idx] ?? null;
     };
 
-    // Animate with proper physics
     const tick = () => {
       const { width, height } = dimsRef.current;
       const particles = particlesRef.current;
       const mouse = mouseRef.current;
       const colorChannel = isDarkRef.current ? "255, 255, 255" : "0, 0, 0";
 
-      // Clear only the visible viewport area
       ctx.clearRect(0, 0, width, height);
 
-      // Physics constants
       const repulsionRadius = mouseRadius;
       const repulsionStrength = 12;
       const springStrength = 0.08;
@@ -127,7 +122,6 @@ export function ParticleGrid({
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
-        // Mouse interaction - REPULSION (push away from cursor)
         const mDx = p.x - mouse.x;
         const mDy = p.y - mouse.y;
         const mDist = Math.sqrt(mDx * mDx + mDy * mDy);
@@ -140,7 +134,6 @@ export function ParticleGrid({
             p.vy += (mDy / mDist) * force;
           }
 
-          // Glow up near mouse
           const intensity = 1 - mDist / repulsionRadius;
           p.targetOpacity = 0.3 + intensity * 0.6;
           p.size = p.baseSize + intensity * 2;
@@ -149,22 +142,17 @@ export function ParticleGrid({
           p.size += (p.baseSize - p.size) * 0.05;
         }
 
-        // Spring force returning to base position
         p.vx += (p.baseX - p.x) * springStrength;
         p.vy += (p.baseY - p.y) * springStrength;
 
-        // Friction
         p.vx *= friction;
         p.vy *= friction;
 
-        // Update position
         p.x += p.vx;
         p.y += p.vy;
 
-        // Smooth opacity
         p.opacity += (p.targetOpacity - p.opacity) * 0.1;
 
-        // Clamp position to prevent particles from flying off
         const maxDispersion = 120;
         const dx = p.x - p.baseX;
         const dy = p.y - p.baseY;
@@ -176,17 +164,17 @@ export function ParticleGrid({
         }
       }
 
-      // Draw connections — only check grid neighbours (right, bottom-right, bottom, bottom-left)
+      // Draw connections — only check grid neighbours (right, bottom, bottom-right, bottom-left)
       // This cuts O(n²) down to O(n) while preserving the mesh look.
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         if (p.opacity < 0.15) continue;
 
         const neighbours = [
-          getParticleAt(p.col + 1, p.row),      // right
-          getParticleAt(p.col, p.row + 1),      // bottom
-          getParticleAt(p.col + 1, p.row + 1),  // bottom-right
-          getParticleAt(p.col - 1, p.row + 1),  // bottom-left
+          getParticleAt(p.col + 1, p.row),
+          getParticleAt(p.col, p.row + 1),
+          getParticleAt(p.col + 1, p.row + 1),
+          getParticleAt(p.col - 1, p.row + 1),
         ];
 
         for (const p2 of neighbours) {
@@ -210,14 +198,12 @@ export function ParticleGrid({
         }
       }
 
-      // Draw particles
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         if (p.opacity < 0.01) continue;
 
         ctx.beginPath();
 
-        // Glow for active particles
         if (p.opacity > 0.3) {
           const glowSize = p.size * 4;
           const gradient = ctx.createRadialGradient(
@@ -234,7 +220,6 @@ export function ParticleGrid({
           ctx.arc(p.x, p.y, glowSize, 0, Math.PI * 2);
           ctx.fill();
 
-          // Core
           ctx.beginPath();
         }
 
@@ -248,7 +233,6 @@ export function ParticleGrid({
 
     resize();
 
-    // Global mouse listener so we don't get blocked by z-index layers
     const onMouseMove = (e: MouseEvent) => {
       const rect = container.getBoundingClientRect();
       mouseRef.current = {
@@ -267,10 +251,17 @@ export function ParticleGrid({
     const resizeObserver = new ResizeObserver(() => resize());
     resizeObserver.observe(container);
 
-    // Start loop
+    const handleVisibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(rafRef.current);
+      } else {
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
     rafRef.current = requestAnimationFrame(tick);
 
-    // GSAP entrance
     gsap.fromTo(
       canvas,
       { opacity: 0 },
@@ -280,6 +271,7 @@ export function ParticleGrid({
     return () => {
       window.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseleave", onMouseLeave);
+      document.removeEventListener("visibilitychange", handleVisibility);
       resizeObserver.disconnect();
       cancelAnimationFrame(rafRef.current);
     };

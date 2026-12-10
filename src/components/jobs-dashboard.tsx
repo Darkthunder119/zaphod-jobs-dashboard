@@ -63,7 +63,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
   const tableRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Memoised counts — must be before early returns (Rules of Hooks)
   const counts = useMemo(() => {
     return {
       remote: jobs.filter((j) => j.workplace_mode === "remote").length,
@@ -76,7 +75,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
   useGSAP(
     () => {
-      // Stats cards entrance animation
       gsap.fromTo(
         statsRef.current?.children || [],
         { y: 20, opacity: 0 },
@@ -90,7 +88,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         }
       );
 
-      // Table entrance animation
       gsap.fromTo(
         tableRef.current,
         { y: 30, opacity: 0 },
@@ -106,7 +103,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     { scope: containerRef }
   );
 
-  // Keyboard shortcut: Cmd/Ctrl + K focuses search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
@@ -255,21 +251,27 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     getPaginationRowModel: getPaginationRowModel(),
   });
 
-  const activeFilters = columnFilters.filter((f) => {
-    if (Array.isArray(f.value)) return f.value.length > 0;
-    return f.value !== "" && f.value != null;
-  });
+  const activeFilters = useMemo(
+    () =>
+      columnFilters.filter((f) => {
+        if (Array.isArray(f.value)) return f.value.length > 0;
+        return f.value !== "" && f.value != null;
+      }),
+    [columnFilters]
+  );
 
   const workplaceModes = ["remote", "hybrid", "onsite"];
-  const currentWorkplaceFilter =
-    (columnFilters.find((f) => f.id === "workplace_mode")?.value as
-      | string[]
-      | undefined) || [];
+  const currentWorkplaceFilter = useMemo(
+    () =>
+      (columnFilters.find((f) => f.id === "workplace_mode")?.value as
+        | string[]
+        | undefined) || [],
+    [columnFilters]
+  );
 
   if (isLoading) {
     return (
       <div className="min-h-full bg-background" role="status" aria-live="polite" aria-label="Loading jobs data">
-        {/* Header skeleton */}
         <header className="border-b border-border bg-card">
           <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
             <div className="space-y-2">
@@ -283,7 +285,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           </div>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
-          {/* Stats skeleton */}
           <div className="grid grid-cols-3 gap-4 sm:grid-cols-5">
             {Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="rounded-lg border border-border bg-card p-4 shadow-sm space-y-2">
@@ -292,12 +293,10 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               </div>
             ))}
           </div>
-          {/* Search + filter skeleton */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="h-10 flex-1 animate-pulse rounded-lg bg-muted" />
             <div className="h-8 w-48 animate-pulse rounded-full bg-muted" />
           </div>
-          {/* Table skeleton */}
           <div className="rounded-lg border border-border shadow-sm">
             <div className="h-10 bg-muted/50" />
             {Array.from({ length: 6 }).map((_, i) => (
@@ -338,7 +337,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
   return (
     <div ref={containerRef} className="min-h-full bg-background">
-      {/* Skip link for keyboard users */}
       <a
         href="#jobs-table"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-4 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
@@ -346,7 +344,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         Skip to jobs table
       </a>
 
-      {/* Header */}
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
           <div>
@@ -372,7 +369,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        {/* Stats */}
         <div
           ref={statsRef}
           className="mb-6 grid grid-cols-3 gap-4 sm:grid-cols-5"
@@ -430,7 +426,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           </div>
         </div>
 
-        {/* Filters */}
         <div className="mb-4 space-y-3" role="search" aria-label="Job filters">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative flex-1">
@@ -528,7 +523,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           )}
         </div>
 
-        {/* Table */}
         <div
           id="jobs-table"
           ref={tableRef}
@@ -633,7 +627,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           </div>
         </div>
 
-        {/* Pagination */}
         <div className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <span>
@@ -697,7 +690,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           </div>
         </div>
 
-        {/* Results summary for screen readers */}
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           Showing {rowCount} of {totalJobs} jobs
           {globalFilter && ` filtered by search term "${globalFilter}"`}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useMemo, useCallback } from "react";
+import { useState, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ParticleGrid } from "@/components/particle-grid";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -29,7 +29,6 @@ export default function LoginPage() {
 
   useGSAP(
     () => {
-      // Title animation
       gsap.fromTo(
         titleRef.current?.children || [],
         { y: 40, opacity: 0 },
@@ -43,7 +42,6 @@ export default function LoginPage() {
         }
       );
 
-      // Form animation
       gsap.fromTo(
         formRef.current,
         { y: 30, opacity: 0 },
@@ -63,7 +61,6 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
 
-    // Client-side validation guard
     if (!isEmailValid(email)) {
       setError("Please enter a valid email address.");
       setLoading(false);
@@ -90,15 +87,12 @@ export default function LoginPage() {
 
   return (
     <div ref={containerRef} className="relative min-h-full">
-      {/* Particle background */}
       <ParticleGrid isDark={isDark} className="z-0" />
 
-      {/* Theme toggle */}
       <div className="absolute top-4 right-4 z-20">
         <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
       </div>
 
-      {/* Content */}
       <div className="relative z-10 flex min-h-full flex-col items-center justify-center px-4 py-12">
         <div className="w-full max-w-md space-y-8">
           <div ref={titleRef} className="text-center">
@@ -175,8 +169,7 @@ export default function LoginPage() {
                 className="space-y-4 rounded-2xl border border-border/50 bg-card/80 p-8 shadow-xl backdrop-blur-sm"
                 aria-label="Sign in form"
               >
-                {/* Error message */}
-                <div id="email-error" aria-live="assertive" role="alert">
+                <div id="email-server-error" aria-live="assertive" role="alert">
                   {error && (
                     <div className="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
                       {error}
@@ -202,7 +195,7 @@ export default function LoginPage() {
                     required
                     aria-required="true"
                     aria-describedby={
-                      (error || (emailTouched && !isEmailValid(email))) ? "email-error" : undefined
+                      error ? "email-server-error" : emailTouched && !isEmailValid(email) ? "email-validation-error" : undefined
                     }
                     aria-invalid={emailTouched && !isEmailValid(email)}
                     value={email}
@@ -219,7 +212,7 @@ export default function LoginPage() {
                     }`}
                   />
                   {emailTouched && !isEmailValid(email) && (
-                    <p id="email-error" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    <p id="email-validation-error" className="mt-1 text-xs text-red-600 dark:text-red-400">
                       Please enter a valid email address.
                     </p>
                   )}
