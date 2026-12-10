@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useCallback } from "react";
+import { useRef, useEffect } from "react";
 import gsap from "gsap";
 
 interface Particle {
@@ -9,95 +9,129 @@ interface Particle {
   baseX: number;
   baseY: number;
   size: number;
+  baseSize: number;
   opacity: number;
   targetOpacity: number;
   vx: number;
   vy: number;
-  active: boolean;
 }
 
 interface ParticleGridProps {
   className?: string;
-  isDark: boolean;
+  mouseRadius?: number;
+  particleSpacing?: number;
 }
 
-export function ParticleGrid({ className = "", isDark }: ParticleGridProps) {
+export function ParticleGrid({
+  className = "",
+  mouseRadius = 200,
+  particleSpacing = 35,
+}: ParticleGridProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const particlesRef = useRef<Particle[]>([]);
-  const mouseRef = useRef({ x: -1000, y: -1000 });
-  const animationRef = useRef<number>(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const particlesRef = useRef<Particle[]>([]);
+  const mouseRef = useRef({ x: -9999, y: -9999 });
+  const dimsRef = useRef({ width: 0, height: 0 });
+  const rafRef = useRef<number>(0);
 
-  const initParticles = useCallback(
-    (width: number, height: number) => {
-      const spacing = 40;
-      const cols = Math.ceil(width / spacing);
-      const rows = Math.ceil(height / spacing);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+
+    const initParticles = (w: number, h: number) => {
+      const cols = Math.ceil(w / particleSpacing);
+      const rows = Math.ceil(h / particleSpacing);
       const particles: Particle[] = [];
 
-      for (let i = 0; i < cols; i++) {
-        for (let j = 0; j < rows; j++) {
-          const x = i * spacing + spacing / 2;
-          const y = j * spacing + spacing / 2;
+      for (let c = 0; c < cols; c++) {
+        for (let r = 0; r < rows; r++) {
+          const bx = c * particleSpacing + particleSpacing / 2;
+          const by = r * particleSpacing + particleSpacing / 2;
           particles.push({
-            x,
-            y,
-            baseX: x,
-            baseY: y,
-            size: Math.random() * 1.5 + 0.5,
+            x: bx,
+            y: by,
+            baseX: bx,
+            baseY: by,
+            size: Math.random() * 1.2 + 0.4,
+            baseSize: Math.random() * 1.2 + 0.4,
             opacity: 0,
-            targetOpacity: Math.random() * 0.15 + 0.05,
+            targetOpacity: Math.random() * 0.12 + 0.03,
             vx: 0,
             vy: 0,
-            active: false,
           });
         }
       }
 
       particlesRef.current = particles;
-    },
-    []
-  );
+    };
 
-  const animate = useCallback(
-    (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+    const resize = () => {
+      const rect = container.getBoundingClientRect();
+      dpr = window.devicePixelRatio || 1;
+
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+
+      // Reset context scale to DPR
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      dimsRef.current = { width: rect.width, height: rect.height };
+      initParticles(rect.width, rect.height);
+    };
+
+    // Animate with proper physics
+    const tick = () => {
+      const { width, height } = dimsRef.current;
       const particles = particlesRef.current;
       const mouse = mouseRef.current;
-      const isDarkMode = isDark;
 
+      // Clear only the visible viewport area
       ctx.clearRect(0, 0, width, height);
 
-      const maxDist = 150;
-      const mouseInfluence = 0.02;
-      const friction = 0.95;
-      const springStrength = 0.03;
+      // Physics constants
+      const repulsionRadius = mouseRadius;
+      const repulsionStrength = 12; // Much stronger push
+      const springStrength = 0.08;
+      const friction = 0.88;
 
-      // Update and draw particles
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
 
-        // Distance from mouse
-        const dx = mouse.x - p.x;
-        const dy = mouse.y - p.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
+        // Mouse interaction - REPULSION (push away from cursor)
+        const mDx = p.x - mouse.x;
+        const mDy = p.y - mouse.y;
+        const mDist = Math.sqrt(mDx * mDx + mDy * mDy);
 
-        // Mouse influence
-        if (dist < maxDist && mouse.x > 0) {
-          const force = (1 - dist / maxDist) * mouseInfluence;
-          p.vx += (dx / dist) * force;
-          p.vy += (dy / dist) * force;
-          p.active = true;
-          p.targetOpacity = 0.4 + (1 - dist / maxDist) * 0.6;
+        if (mDist < repulsionRadius && mouse.x > -5000) {
+          const force = (1 - mDist / repulsionRadius) * repulsionStrength;
+
+          if (mDist > 0.001) {
+            p.vx += (mDx / mDist) * force;
+            p.vy += (mDy / mDist) * force;
+          }
+
+          // Glow up near mouse
+          const intensity = 1 - mDist / repulsionRadius;
+          p.targetOpacity = 0.3 + intensity * 0.6;
+          p.size = p.baseSize + intensity * 2;
         } else {
-          p.active = false;
-          p.targetOpacity = Math.random() * 0.15 + 0.05;
+          p.targetOpacity = p.baseSize > 1 ? 0.1 : 0.05;
+          p.size += (p.baseSize - p.size) * 0.05;
         }
 
-        // Spring force to return to base position
+        // Spring force returning to base position
         p.vx += (p.baseX - p.x) * springStrength;
         p.vy += (p.baseY - p.y) * springStrength;
 
-        // Apply friction
+        // Friction
         p.vx *= friction;
         p.vy *= friction;
 
@@ -105,118 +139,135 @@ export function ParticleGrid({ className = "", isDark }: ParticleGridProps) {
         p.x += p.vx;
         p.y += p.vy;
 
-        // Smooth opacity transition
-        p.opacity += (p.targetOpacity - p.opacity) * 0.05;
+        // Smooth opacity
+        p.opacity += (p.targetOpacity - p.opacity) * 0.1;
 
-        // Draw particle
-        const color = isDarkMode ? "255, 255, 255" : "0, 0, 0";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${color}, ${p.opacity})`;
-        ctx.fill();
+        // Clamp position to prevent particles from flying off
+        const maxDispersion = 120;
+        const dx = p.x - p.baseX;
+        const dy = p.y - p.baseY;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > maxDispersion) {
+          const scale = maxDispersion / d;
+          p.x = p.baseX + dx * scale;
+          p.y = p.baseY + dy * scale;
+        }
+      }
 
-        // Draw connections to nearby particles (only when active)
-        if (p.active && p.opacity > 0.2) {
-          for (let j = i + 1; j < particles.length; j++) {
-            const p2 = particles[j];
-            const cdx = p.x - p2.x;
-            const cdy = p.y - p2.y;
-            const cdist = Math.sqrt(cdx * cdx + cdy * cdy);
+      // Draw connections first (behind particles)
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.opacity < 0.15) continue;
 
-            if (cdist < 80 && p2.opacity > 0.1) {
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y);
-              ctx.lineTo(p2.x, p2.y);
-              ctx.strokeStyle = `rgba(${color}, ${
-                p.opacity * p2.opacity * 0.3
-              })`;
-              ctx.lineWidth = 0.5;
-              ctx.stroke();
-            }
+        // Connect to a few nearby particles for visual mesh
+        for (let j = i + 1; j < particles.length; j++) {
+          const p2 = particles[j];
+          if (p2.opacity < 0.15) continue;
+
+          const cdx = p.x - p2.x;
+          const cdy = p.y - p2.y;
+          const cdist = Math.sqrt(cdx * cdx + cdy * cdy);
+
+          const maxConnDist = 90;
+          if (cdist < maxConnDist) {
+            const alpha =
+              (1 - cdist / maxConnDist) * p.opacity * p2.opacity * 0.25;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
           }
         }
       }
 
-      animationRef.current = requestAnimationFrame(() =>
-        animate(ctx, width, height)
-      );
-    },
-    [isDark]
-  );
+      // Draw particles
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (p.opacity < 0.01) continue;
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+        ctx.beginPath();
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+        // Glow for active particles
+        if (p.opacity > 0.3) {
+          const glowSize = p.size * 4;
+          const gradient = ctx.createRadialGradient(
+            p.x,
+            p.y,
+            0,
+            p.x,
+            p.y,
+            glowSize
+          );
+          gradient.addColorStop(0, `rgba(255, 255, 255, ${p.opacity * 0.15})`);
+          gradient.addColorStop(1, `rgba(255, 255, 255, 0)`);
+          ctx.fillStyle = gradient;
+          ctx.arc(p.x, p.y, glowSize, 0, Math.PI * 2);
+          ctx.fill();
 
-    const resizeCanvas = () => {
-      const parent = canvas.parentElement;
-      if (!parent) return;
-      const rect = parent.getBoundingClientRect();
-      canvas.width = rect.width;
-      canvas.height = rect.height;
-      initParticles(rect.width, rect.height);
-    };
+          // Core
+          ctx.beginPath();
+        }
 
-    resizeCanvas();
-    window.addEventListener("resize", resizeCanvas);
-
-    // Start animation
-    animationRef.current = requestAnimationFrame(() =>
-      animate(ctx, canvas.width, canvas.height)
-    );
-
-    return () => {
-      window.removeEventListener("resize", resizeCanvas);
-      cancelAnimationFrame(animationRef.current);
-    };
-  }, [initParticles, animate]);
-
-  // Entrance animation with GSAP
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    gsap.fromTo(
-      canvasRef.current,
-      { opacity: 0 },
-      {
-        opacity: 1,
-        duration: 1.5,
-        ease: "power2.out",
-        delay: 0.3,
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
+        ctx.fill();
       }
-    );
-  }, []);
 
-  const handleMouseMove = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      const rect = e.currentTarget.getBoundingClientRect();
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    resize();
+
+    // Global mouse listener so we don't get blocked by z-index layers
+    const onMouseMove = (e: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
       mouseRef.current = {
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
       };
-    },
-    []
-  );
+    };
 
-  const handleMouseLeave = useCallback(() => {
-    mouseRef.current = { x: -1000, y: -1000 };
-  }, []);
+    const onMouseLeave = () => {
+      mouseRef.current = { x: -9999, y: -9999 };
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    document.addEventListener("mouseleave", onMouseLeave);
+    window.addEventListener("resize", resize);
+
+    // Start loop
+    rafRef.current = requestAnimationFrame(tick);
+
+    // GSAP entrance
+    gsap.fromTo(
+      canvas,
+      { opacity: 0 },
+      { opacity: 1, duration: 1.2, ease: "power2.out", delay: 0.2 }
+    );
+
+    return () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      document.removeEventListener("mouseleave", onMouseLeave);
+      window.removeEventListener("resize", resize);
+      cancelAnimationFrame(rafRef.current);
+    };
+  }, [mouseRadius, particleSpacing]);
 
   return (
     <div
       ref={containerRef}
       className={`absolute inset-0 overflow-hidden ${className}`}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
+      style={{ userSelect: "none" }}
     >
       <canvas
         ref={canvasRef}
         className="absolute inset-0 w-full h-full"
-        style={{ touchAction: "none" }}
+        style={{ 
+          touchAction: "none",
+          pointerEvents: "none",
+        }}
       />
     </div>
   );

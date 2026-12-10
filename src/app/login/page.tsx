@@ -79,7 +79,7 @@ export default function LoginPage() {
   return (
     <div ref={containerRef} className="relative min-h-full">
       {/* Particle background */}
-      <ParticleGrid isDark={isDark} className="z-0" />
+      <ParticleGrid className="z-0" />
 
       {/* Theme toggle */}
       <div className="absolute top-4 right-4 z-20">
