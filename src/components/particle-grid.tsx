@@ -18,12 +18,14 @@ interface Particle {
 
 interface ParticleGridProps {
   className?: string;
+  isDark: boolean;
   mouseRadius?: number;
   particleSpacing?: number;
 }
 
 export function ParticleGrid({
   className = "",
+  isDark,
   mouseRadius = 200,
   particleSpacing = 35,
 }: ParticleGridProps) {
@@ -92,6 +94,7 @@ export function ParticleGrid({
       const { width, height } = dimsRef.current;
       const particles = particlesRef.current;
       const mouse = mouseRef.current;
+      const colorChannel = isDark ? "255, 255, 255" : "0, 0, 0";
 
       // Clear only the visible viewport area
       ctx.clearRect(0, 0, width, height);
@@ -175,7 +178,7 @@ export function ParticleGrid({
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(p2.x, p2.y);
-            ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+            ctx.strokeStyle = `rgba(${colorChannel}, ${alpha})`;
             ctx.lineWidth = 0.6;
             ctx.stroke();
           }
@@ -200,8 +203,8 @@ export function ParticleGrid({
             p.y,
             glowSize
           );
-          gradient.addColorStop(0, `rgba(255, 255, 255, ${p.opacity * 0.15})`);
-          gradient.addColorStop(1, `rgba(255, 255, 255, 0)`);
+          gradient.addColorStop(0, `rgba(${colorChannel}, ${p.opacity * 0.15})`);
+          gradient.addColorStop(1, `rgba(${colorChannel}, 0)`);
           ctx.fillStyle = gradient;
           ctx.arc(p.x, p.y, glowSize, 0, Math.PI * 2);
           ctx.fill();
@@ -211,7 +214,7 @@ export function ParticleGrid({
         }
 
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
+        ctx.fillStyle = `rgba(${colorChannel}, ${p.opacity})`;
         ctx.fill();
       }
 
@@ -253,7 +256,7 @@ export function ParticleGrid({
       window.removeEventListener("resize", resize);
       cancelAnimationFrame(rafRef.current);
     };
-  }, [mouseRadius, particleSpacing]);
+  }, [mouseRadius, particleSpacing, isDark]);
 
   return (
     <div
