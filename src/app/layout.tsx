@@ -30,18 +30,6 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `
-            (function() {
-              var theme = localStorage.getItem("theme");
-              var isDark = theme === "dark" || (!theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
-              document.documentElement.classList.toggle("dark", isDark);
-              document.documentElement.classList.toggle("light", !isDark);
-            })();
-          `,
-        }}
-      />
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <ThemeProvider>
           <QueryProvider>{children}</QueryProvider>

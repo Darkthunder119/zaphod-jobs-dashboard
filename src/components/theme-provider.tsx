@@ -24,20 +24,28 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setMounted(true);
-    // Respect the class already set by the anti-flicker script in layout.tsx
-    const hasDarkClass = document.documentElement.classList.contains("dark");
-    const stored = localStorage.getItem("theme");
-    if (stored) {
-      setIsDark(stored === "dark");
-    } else {
-      setIsDark(hasDarkClass);
+    try {
+      const stored = localStorage.getItem("theme");
+      if (stored) {
+        setIsDark(stored === "dark");
+      } else {
+        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        setIsDark(prefersDark);
+      }
+    } catch {
+      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      setIsDark(prefersDark);
     }
   }, []);
 
   useEffect(() => {
     if (!mounted) return;
     
-    localStorage.setItem("theme", isDark ? "dark" : "light");
+    try {
+      localStorage.setItem("theme", isDark ? "dark" : "light");
+    } catch {
+      // localStorage may be unavailable in private browsing
+    }
     
     if (isDark) {
       document.documentElement.classList.add("dark");
