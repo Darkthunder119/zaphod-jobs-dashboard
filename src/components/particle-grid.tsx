@@ -100,6 +100,7 @@ export function ParticleGrid({
     const getParticleAt = (c: number, r: number) => {
       const { cols, rows } = gridDimsRef.current;
       if (c < 0 || r < 0 || c >= cols || r >= rows) return null;
+      // Particles stored in column-major order: index = c * rows + r
       const idx = c * rows + r;
       return particlesRef.current[idx] ?? null;
     };
@@ -162,6 +163,8 @@ export function ParticleGrid({
         }
       }
 
+      // Draw connections — only check grid neighbours (right, bottom-right, bottom, bottom-left)
+      // This cuts O(n²) down to O(n) while preserving the mesh look.
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         if (p.opacity < 0.15) continue;

@@ -1,6 +1,10 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+function logCookieError(action: string, err: unknown) {
+  console.error(`Failed to ${action} auth cookie:`, err);
+}
+
 export async function createClient() {
   const cookieStore = await cookies();
 
@@ -20,14 +24,14 @@ export async function createClient() {
         try {
           cookieStore.set({ name, value, ...options });
         } catch (err) {
-          console.error("Failed to set auth cookie:", err);
+          logCookieError("set", err);
         }
       },
       remove(name: string, options: CookieOptions) {
         try {
           cookieStore.set({ name, value: "", ...options });
         } catch (err) {
-          console.error("Failed to remove auth cookie:", err);
+          logCookieError("remove", err);
         }
       },
     },

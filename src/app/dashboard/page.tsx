@@ -8,9 +8,5 @@ export default async function DashboardPage() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  return <JobsDashboard userEmail={user.email || ""} />;
+  return <JobsDashboard userEmail={user?.email || ""} />;
 }

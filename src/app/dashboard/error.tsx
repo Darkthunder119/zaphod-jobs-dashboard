@@ -10,6 +10,7 @@ export default function DashboardError({
   reset: () => void;
 }) {
   useEffect(() => {
+    // TODO: Log to monitoring service (e.g. Sentry) in production
     console.error("Dashboard error boundary caught:", error);
   }, [error]);
 
