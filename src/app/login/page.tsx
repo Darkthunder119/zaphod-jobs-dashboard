@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ParticleGrid } from "@/components/particle-grid";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -54,27 +54,31 @@ export default function LoginPage() {
     { scope: containerRef }
   );
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
+  const supabase = useMemo(() => createClient(), []);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
+  const handleSubmit = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      setLoading(true);
+      setError("");
 
-    if (error) {
-      setError(error.message);
-    } else {
-      setSent(true);
-    }
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
 
-    setLoading(false);
-  };
+      if (error) {
+        setError(error.message);
+      } else {
+        setSent(true);
+      }
+
+      setLoading(false);
+    },
+    [email, supabase]
+  );
 
   return (
     <div ref={containerRef} className="relative min-h-full">

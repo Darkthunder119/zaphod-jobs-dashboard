@@ -7,6 +7,9 @@ import { type Database } from "@/lib/supabase/database.types";
 export type Job = Database["public"]["Tables"]["jobs"]["Row"];
 
 async function fetchJobs(): Promise<Job[]> {
+  // NOTE: This query relies on Row-Level Security (RLS) on the 'jobs'
+  // table to ensure users only see their own rows. If RLS is disabled,
+  // all rows will be returned. Verify your Supabase RLS policy.
   const supabase = createClient();
   const { data, error } = await supabase
     .from("jobs")
