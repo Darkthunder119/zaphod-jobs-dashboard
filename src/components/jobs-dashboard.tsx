@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useCallback } from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -268,11 +268,17 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     );
   }
 
+  const counts = useMemo(() => {
+    return {
+      remote: jobs.filter((j) => j.workplace_mode === "remote").length,
+      hybrid: jobs.filter((j) => j.workplace_mode === "hybrid").length,
+      onsite: jobs.filter((j) => j.workplace_mode === "onsite").length,
+    };
+  }, [jobs]);
+
   const rowCount = table.getRowModel().rows.length;
   const totalJobs = jobs.length;
-  const remoteCount = jobs.filter((j) => j.workplace_mode === "remote").length;
-  const hybridCount = jobs.filter((j) => j.workplace_mode === "hybrid").length;
-  const onsiteCount = jobs.filter((j) => j.workplace_mode === "onsite").length;
+  const { remote: remoteCount, hybrid: hybridCount, onsite: onsiteCount } = counts;
 
   return (
     <div ref={containerRef} className="min-h-full bg-background">

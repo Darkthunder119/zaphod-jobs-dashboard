@@ -14,6 +14,8 @@ interface Particle {
   targetOpacity: number;
   vx: number;
   vy: number;
+  col: number;
+  row: number;
 }
 
 interface ParticleGridProps {
@@ -32,9 +34,14 @@ export function ParticleGrid({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const particlesRef = useRef<Particle[]>([]);
+  const gridDimsRef = useRef({ cols: 0, rows: 0 });
   const mouseRef = useRef({ x: -9999, y: -9999 });
   const dimsRef = useRef({ width: 0, height: 0 });
   const rafRef = useRef<number>(0);
+  const isDarkRef = useRef(isDark);
+
+  // Keep ref in sync without re-initialising the whole canvas loop
+  isDarkRef.current = isDark;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -66,11 +73,14 @@ export function ParticleGrid({
             targetOpacity: Math.random() * 0.12 + 0.03,
             vx: 0,
             vy: 0,
+            col: c,
+            row: r,
           });
         }
       }
 
       particlesRef.current = particles;
+      gridDimsRef.current = { cols, rows };
     };
 
     const resize = () => {
@@ -89,19 +99,28 @@ export function ParticleGrid({
       initParticles(rect.width, rect.height);
     };
 
+    // Helper to get particle at grid coordinate
+    const getParticleAt = (c: number, r: number) => {
+      const { cols } = gridDimsRef.current;
+      if (c < 0 || r < 0 || c >= cols) return null;
+      // Particles are stored in column-major order: index = c * rows + r
+      const idx = c * gridDimsRef.current.rows + r;
+      return particlesRef.current[idx] ?? null;
+    };
+
     // Animate with proper physics
     const tick = () => {
       const { width, height } = dimsRef.current;
       const particles = particlesRef.current;
       const mouse = mouseRef.current;
-      const colorChannel = isDark ? "255, 255, 255" : "0, 0, 0";
+      const colorChannel = isDarkRef.current ? "255, 255, 255" : "0, 0, 0";
 
       // Clear only the visible viewport area
       ctx.clearRect(0, 0, width, height);
 
       // Physics constants
       const repulsionRadius = mouseRadius;
-      const repulsionStrength = 12; // Much stronger push
+      const repulsionStrength = 12;
       const springStrength = 0.08;
       const friction = 0.88;
 
@@ -157,15 +176,21 @@ export function ParticleGrid({
         }
       }
 
-      // Draw connections first (behind particles)
+      // Draw connections — only check grid neighbours (right, bottom-right, bottom, bottom-left)
+      // This cuts O(n²) down to O(n) while preserving the mesh look.
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         if (p.opacity < 0.15) continue;
 
-        // Connect to a few nearby particles for visual mesh
-        for (let j = i + 1; j < particles.length; j++) {
-          const p2 = particles[j];
-          if (p2.opacity < 0.15) continue;
+        const neighbours = [
+          getParticleAt(p.col + 1, p.row),      // right
+          getParticleAt(p.col, p.row + 1),      // bottom
+          getParticleAt(p.col + 1, p.row + 1),  // bottom-right
+          getParticleAt(p.col - 1, p.row + 1),  // bottom-left
+        ];
+
+        for (const p2 of neighbours) {
+          if (!p2 || p2.opacity < 0.15) continue;
 
           const cdx = p.x - p2.x;
           const cdy = p.y - p2.y;
@@ -256,7 +281,7 @@ export function ParticleGrid({
       window.removeEventListener("resize", resize);
       cancelAnimationFrame(rafRef.current);
     };
-  }, [mouseRadius, particleSpacing, isDark]);
+  }, [mouseRadius, particleSpacing]); // NOTE: isDark intentionally omitted — read via ref
 
   return (
     <div
