@@ -469,7 +469,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           className="overflow-hidden rounded-lg border border-border shadow-sm"
           role="region"
           aria-label="Jobs table"
-          tabIndex={0}
+          tabIndex={-1}
         >
           <div className="overflow-x-auto">
             <table
