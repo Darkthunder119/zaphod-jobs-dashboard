@@ -474,7 +474,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           <div className="overflow-x-auto">
             <table
               className="w-full text-left text-sm"
-              role="table"
               aria-label="List of job postings"
             >
               <caption className="sr-only">
@@ -553,7 +552,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
                     <tr
                       key={row.id}
                       className="hover:bg-muted/50 transition-colors"
-                      aria-rowindex={rowIndex + 1}
+                      aria-rowindex={rowIndex + 1 + table.getHeaderGroups().length}
                     >
                       {row.getVisibleCells().map((cell) => (
                         <td key={cell.id} className="px-4 py-3">
