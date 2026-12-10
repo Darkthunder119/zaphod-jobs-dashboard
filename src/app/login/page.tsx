@@ -125,7 +125,7 @@ export default function LoginPage() {
                 aria-label="Sign in form"
               >
                 {/* Error message */}
-                <div aria-live="assertive" role="alert">
+                <div id="email-error" aria-live="assertive" role="alert">
                   {error && (
                     <div className="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
                       {error}
