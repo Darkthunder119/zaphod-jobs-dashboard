@@ -41,7 +41,9 @@ export function ParticleGrid({
   const isDarkRef = useRef(isDark);
 
   // Keep ref in sync without re-initialising the whole canvas loop
-  isDarkRef.current = isDark;
+  useEffect(() => {
+    isDarkRef.current = isDark;
+  }, [isDark]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
