@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import {
+  useState,
+  useMemo,
+  useRef,
+  useEffect,
+  useCallback,
+  type CSSProperties,
+} from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -17,6 +24,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useTheme } from "@/components/theme-provider";
+import { ErrorBanner } from "@/components/error-banner";
 import {
   Search,
   ArrowUpDown,
@@ -30,10 +38,6 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-
-gsap.registerPlugin(useGSAP);
 
 const workplaceModeColors: Record<string, string> = {
   remote: "bg-blue-500/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-300",
@@ -199,46 +203,12 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     nextJobId: number | null;
   } | null>(null);
 
-  const statsRef = useRef<HTMLDivElement>(null);
-  const tableRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Dismissed jobs are hidden unless "Show dismissed" is on.
   const { activeJobs, visibleJobs, dismissedCount, counts } = useVisibleJobs(
     jobs,
     showDismissed
-  );
-
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useGSAP(
-    () => {
-      gsap.fromTo(
-        statsRef.current?.children || [],
-        { y: 20, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.5,
-          stagger: 0.08,
-          ease: "power2.out",
-          delay: 0.2,
-        }
-      );
-
-      gsap.fromTo(
-        tableRef.current,
-        { y: 30, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.7,
-          ease: "power2.out",
-          delay: 0.5,
-        }
-      );
-    },
-    { scope: containerRef }
   );
 
   useEffect(() => {
@@ -564,8 +534,54 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
   const totalJobs = visibleJobs.length;
   const { remote: remoteCount, hybrid: hybridCount, onsite: onsiteCount } = counts;
 
+  // Stat cards are data-driven so the markup and the entrance-stagger `--i`
+  // live in one place instead of six near-identical blocks.
+  const statCards: {
+    label: string;
+    value: number;
+    valueClassName: string;
+    ariaLabel: string;
+  }[] = [
+    {
+      label: "Active Jobs",
+      value: activeJobs.length,
+      valueClassName: "text-foreground",
+      ariaLabel: `${activeJobs.length} active jobs`,
+    },
+    {
+      label: "Remote",
+      value: remoteCount,
+      valueClassName: "text-blue-600 dark:text-blue-400",
+      ariaLabel: `${remoteCount} remote jobs`,
+    },
+    {
+      label: "Hybrid",
+      value: hybridCount,
+      valueClassName: "text-purple-600 dark:text-purple-400",
+      ariaLabel: `${hybridCount} hybrid jobs`,
+    },
+    {
+      label: "Onsite",
+      value: onsiteCount,
+      valueClassName: "text-orange-600 dark:text-orange-400",
+      ariaLabel: `${onsiteCount} on-site jobs`,
+    },
+    {
+      label: "Dismissed",
+      value: dismissedCount,
+      valueClassName: "text-muted-foreground",
+      ariaLabel: `${dismissedCount} dismissed jobs`,
+    },
+    {
+      label: "Showing",
+      value: rowCount,
+      valueClassName: "text-foreground",
+      ariaLabel: `Showing ${rowCount} of ${totalJobs} jobs`,
+    },
+  ];
+
   return (
-    <div ref={containerRef} className="min-h-full bg-background">
+    <div className="min-h-full bg-background">
       <a
         href="#jobs-table"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-4 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
@@ -599,69 +615,27 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <div
-          ref={statsRef}
-          className="mb-6 grid grid-cols-3 gap-4 sm:grid-cols-6"
+          className="entrance-stagger mb-6 grid grid-cols-3 gap-4 sm:grid-cols-6"
           role="region"
           aria-label="Job statistics"
         >
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-            <p className="text-sm font-medium text-muted-foreground">
-              Active Jobs
-            </p>
-            <p
-              className="mt-1 text-2xl font-bold text-foreground"
-              aria-label={`${activeJobs.length} active jobs`}
+          {statCards.map((card, index) => (
+            <div
+              key={card.label}
+              className="rounded-lg border border-border bg-card p-4 shadow-sm"
+              style={{ "--i": index } as CSSProperties}
             >
-              {activeJobs.length}
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-            <p className="text-sm font-medium text-muted-foreground">Remote</p>
-            <p
-              className="mt-1 text-2xl font-bold text-blue-600 dark:text-blue-400"
-              aria-label={`${remoteCount} remote jobs`}
-            >
-              {remoteCount}
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-            <p className="text-sm font-medium text-muted-foreground">Hybrid</p>
-            <p
-              className="mt-1 text-2xl font-bold text-purple-600 dark:text-purple-400"
-              aria-label={`${hybridCount} hybrid jobs`}
-            >
-              {hybridCount}
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-            <p className="text-sm font-medium text-muted-foreground">Onsite</p>
-            <p
-              className="mt-1 text-2xl font-bold text-orange-600 dark:text-orange-400"
-              aria-label={`${onsiteCount} on-site jobs`}
-            >
-              {onsiteCount}
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-            <p className="text-sm font-medium text-muted-foreground">Dismissed</p>
-            <p
-              className="mt-1 text-2xl font-bold text-muted-foreground"
-              aria-label={`${dismissedCount} dismissed jobs`}
-            >
-              {dismissedCount}
-            </p>
-          </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
-            <p className="text-sm font-medium text-muted-foreground">
-              Showing
-            </p>
-            <p
-              className="mt-1 text-2xl font-bold text-foreground"
-              aria-label={`Showing ${rowCount} of ${totalJobs} jobs`}
-            >
-              {rowCount}
-            </p>
-          </div>
+              <p className="text-sm font-medium text-muted-foreground">
+                {card.label}
+              </p>
+              <p
+                className={`mt-1 text-2xl font-bold ${card.valueClassName}`}
+                aria-label={card.ariaLabel}
+              >
+                {card.value}
+              </p>
+            </div>
+          ))}
         </div>
 
         <div className="mb-4 space-y-3" role="search" aria-label="Job filters">
@@ -781,28 +755,19 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         </div>
 
         {isDismissError && (
-          <div
-            role="alert"
-            className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+          <ErrorBanner
+            className="mb-4"
+            onDismiss={() => resetDismissError()}
+            dismissLabel="Dismiss error"
           >
-            <span>
-              Failed to update the dismissed state. Your change was reverted.
-            </span>
-            <button
-              onClick={() => resetDismissError()}
-              className="cursor-pointer rounded-full p-0.5 transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">Dismiss error</span>
-            </button>
-          </div>
+            Failed to update the dismissed state. Your change was reverted.
+          </ErrorBanner>
         )}
 
         {/* Table */}
         <div
           id="jobs-table"
-          ref={tableRef}
-          className="overflow-hidden rounded-lg border border-border shadow-sm"
+          className="entrance-table overflow-hidden rounded-lg border border-border shadow-sm"
           role="region"
           aria-label="Jobs table"
           tabIndex={-1}

@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
+/* Class-based dark mode: `dark:` utilities must key off the .dark class that
+   the theme toggle (and the pre-paint inline script in layout.tsx) manages,
+   not the OS prefers-color-scheme media query (Tailwind v4's default). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #171717;
   --card: #ffffff;
@@ -24,6 +30,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0a0a0a;
   --foreground: #ededed;
   --card: #0a0a0a;
@@ -74,30 +81,11 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-    --card: #0a0a0a;
-    --card-foreground: #ededed;
-    --popover: #0a0a0a;
-    --popover-foreground: #ededed;
-    --primary: #ededed;
-    --primary-foreground: #171717;
-    --secondary: #171717;
-    --secondary-foreground: #ededed;
-    --muted: #171717;
-    --muted-foreground: #a1a1aa;
-    --accent: #171717;
-    --accent-foreground: #ededed;
-    --destructive: #ef4444;
-    --destructive-foreground: #fafafa;
-    --border: #262626;
-    --input: #262626;
-    --ring: #ededed;
-    --radius: 0.5rem;
-  }
-}
+/* No `@media (prefers-color-scheme: dark)` fallback block here: the inline
+   script in layout.tsx always sets `.dark` or `.light` on <html> before
+   first paint, so the class blocks above are the single source of truth.
+   (The old media block duplicated all 22 dark tokens and could drift from
+   `.dark`; with class-based theming it is also dead code whenever JS runs.) */
 
 html {
   scroll-behavior: smooth;
@@ -127,6 +115,84 @@ body {
 :focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Respect reduced-motion for global effects */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  body {
+    transition: none;
+  }
+}
+
+/* Entrance animations.
+   Defined only under `prefers-reduced-motion: no-preference`: users who ask
+   for reduced motion get content in its final state immediately, with no
+   JS-driven opacity:0 hiding. Replaces the former GSAP entrance tweens. */
+@keyframes entrance-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--entrance-offset, 20px));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Entrance animations use `backwards` (not `both`) so the finished
+     animation does not retain its final keyframe values. A retained
+     `transform: translateY(0)` would make the element a permanent
+     containing block / stacking context for any future fixed-position
+     descendant (dropdown, dialog, …); the natural style is already the
+     final state (opacity 1, no transform), so `backwards` is visually
+     identical while removing the hazard. */
+
+  /* Dashboard stat cards: 0.08s stagger after 0.2s, matching the old tween.
+     `--i` is set per card (jobs-dashboard.tsx) so a seventh card continues
+     the stagger instead of silently animating at 0s. */
+  .entrance-stagger > * {
+    animation: entrance-fade-up 0.5s ease-out backwards;
+    animation-delay: calc(0.2s + 0.08s * var(--i, 0));
+  }
+
+  /* Jobs table: 0.5s delay, 30px rise */
+  .entrance-table {
+    --entrance-offset: 30px;
+    animation: entrance-fade-up 0.7s ease-out 0.5s backwards;
+  }
+
+  /* Login title children: 0.15s stagger after 0.2s, 40px rise, 1s duration.
+     `--i` is set per child (login/page.tsx) instead of hardcoded
+     nth-child delays. */
+  .entrance-stagger-wide > * {
+    --entrance-offset: 40px;
+    animation: entrance-fade-up 1s ease-out backwards;
+    animation-delay: calc(0.2s + 0.15s * var(--i, 0));
+  }
+
+  /* Login form card: 0.6s delay, 30px rise */
+  .entrance-form {
+    --entrance-offset: 30px;
+    animation: entrance-fade-up 0.8s ease-out 0.6s backwards;
+  }
+
+  /* Login particle canvas fade-in */
+  .canvas-fade-in {
+    animation: fade-in 1.2s ease-out 0.2s backwards;
+  }
 }
 
 /* Cursor pointer on all interactive elements */
