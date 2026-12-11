@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, Suspense, type CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ParticleGrid } from "@/components/particle-grid";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -60,32 +60,21 @@ export default function LoginPage() {
       <div className="relative z-10 flex min-h-full flex-col items-center justify-center px-4 py-12">
         <div className="w-full max-w-md space-y-8">
           <div className="entrance-stagger-wide text-center">
-            <h1 className="text-4xl font-bold tracking-tight text-foreground">
+            <h1
+              className="text-4xl font-bold tracking-tight text-foreground"
+              style={{ "--i": 0 } as CSSProperties}
+            >
               Zaphod Jobs
             </h1>
-            <p className="mt-3 text-base text-muted-foreground">
+            <p
+              className="mt-3 text-base text-muted-foreground"
+              style={{ "--i": 1 } as CSSProperties}
+            >
               Track and manage your job search
             </p>
           </div>
 
-          <Suspense
-            fallback={
-              // Reserved height matching AuthErrorNotice so the ?error=auth
-              // banner cannot shift the form down after hydration. Invisible
-              // (visibility: hidden) and aria-hidden; the text wraps exactly
-              // like the real banner at any viewport width.
-              <div
-                aria-hidden="true"
-                className="invisible flex items-center justify-between gap-3 rounded-lg border border-transparent px-4 py-3 text-sm"
-              >
-                <span>
-                  That sign-in link is invalid or has expired. Please request a
-                  new magic link below.
-                </span>
-                <span className="block h-5 w-5 shrink-0" />
-              </div>
-            }
-          >
+          <Suspense fallback={null}>
             <AuthErrorNotice />
           </Suspense>
 

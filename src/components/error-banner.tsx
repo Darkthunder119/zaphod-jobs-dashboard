@@ -1,15 +1,21 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 
-interface ErrorBannerProps {
+interface ErrorBannerBaseProps {
   children: ReactNode;
   /** Extra classes for the banner root (e.g. `mb-4`). */
   className?: string;
-  /** Omit to render the banner without a dismiss button. */
-  onDismiss?: () => void;
-  /** Accessible name for the dismiss button (used when `onDismiss` is set). */
-  dismissLabel?: string;
 }
+
+/**
+ * Discriminated on `onDismiss`: a dismissible banner must also supply
+ * `dismissLabel`, so the button can never render without an accessible name.
+ */
+type ErrorBannerProps = ErrorBannerBaseProps &
+  (
+    | { onDismiss?: undefined; dismissLabel?: undefined }
+    | { onDismiss: () => void; dismissLabel: string }
+  );
 
 /**
  * Shared presentational error banner: the red dismissible alert box used by

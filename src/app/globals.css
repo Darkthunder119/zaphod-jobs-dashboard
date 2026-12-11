@@ -152,46 +152,46 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Entrance animations use `backwards` (not `both`) so the finished
+     animation does not retain its final keyframe values. A retained
+     `transform: translateY(0)` would make the element a permanent
+     containing block / stacking context for any future fixed-position
+     descendant (dropdown, dialog, …); the natural style is already the
+     final state (opacity 1, no transform), so `backwards` is visually
+     identical while removing the hazard. */
+
   /* Dashboard stat cards: 0.08s stagger after 0.2s, matching the old tween.
      `--i` is set per card (jobs-dashboard.tsx) so a seventh card continues
      the stagger instead of silently animating at 0s. */
   .entrance-stagger > * {
-    animation: entrance-fade-up 0.5s ease-out both;
+    animation: entrance-fade-up 0.5s ease-out backwards;
     animation-delay: calc(0.2s + 0.08s * var(--i, 0));
   }
 
-  /* Jobs table: 0.5s delay, 30px rise. `backwards` (not `both`) so the
-     finished animation does not retain `transform: translateY(0)` — a
-     persisted transform would make the wrapper a permanent containing
-     block / stacking context for any future fixed-position descendant
-     (dropdown, dialog, …). The natural style is already the final state
-     (opacity 1, no transform). */
+  /* Jobs table: 0.5s delay, 30px rise */
   .entrance-table {
     --entrance-offset: 30px;
     animation: entrance-fade-up 0.7s ease-out 0.5s backwards;
   }
 
-  /* Login title children: 0.15s stagger after 0.2s, 40px rise, 1s duration */
+  /* Login title children: 0.15s stagger after 0.2s, 40px rise, 1s duration.
+     `--i` is set per child (login/page.tsx) instead of hardcoded
+     nth-child delays. */
   .entrance-stagger-wide > * {
     --entrance-offset: 40px;
-    animation: entrance-fade-up 1s ease-out both;
-  }
-  .entrance-stagger-wide > *:nth-child(1) {
-    animation-delay: 0.2s;
-  }
-  .entrance-stagger-wide > *:nth-child(2) {
-    animation-delay: 0.35s;
+    animation: entrance-fade-up 1s ease-out backwards;
+    animation-delay: calc(0.2s + 0.15s * var(--i, 0));
   }
 
   /* Login form card: 0.6s delay, 30px rise */
   .entrance-form {
     --entrance-offset: 30px;
-    animation: entrance-fade-up 0.8s ease-out 0.6s both;
+    animation: entrance-fade-up 0.8s ease-out 0.6s backwards;
   }
 
   /* Login particle canvas fade-in */
   .canvas-fade-in {
-    animation: fade-in 1.2s ease-out 0.2s both;
+    animation: fade-in 1.2s ease-out 0.2s backwards;
   }
 }
 

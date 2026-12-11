@@ -36,9 +36,15 @@ export function AuthErrorNotice() {
       onDismiss={() => {
         setDismissed(true);
         // Keep the URL honest: dismissal used to be state-only, so a reload
-        // re-showed the banner. Replace the query away (same page, no scroll
-        // jump) so state and URL agree.
-        router.replace("/login", { scroll: false });
+        // re-showed the banner. Strip only `error` from a copy of the current
+        // params (instead of replacing the whole path) so any other params —
+        // present today or added later — survive the navigation.
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete("error");
+        const query = params.toString();
+        router.replace(query ? `/login?${query}` : "/login", {
+          scroll: false,
+        });
       }}
       dismissLabel="Dismiss sign-in error"
     >

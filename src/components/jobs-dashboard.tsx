@@ -534,6 +534,52 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
   const totalJobs = visibleJobs.length;
   const { remote: remoteCount, hybrid: hybridCount, onsite: onsiteCount } = counts;
 
+  // Stat cards are data-driven so the markup and the entrance-stagger `--i`
+  // live in one place instead of six near-identical blocks.
+  const statCards: {
+    label: string;
+    value: number;
+    valueClassName: string;
+    ariaLabel: string;
+  }[] = [
+    {
+      label: "Active Jobs",
+      value: activeJobs.length,
+      valueClassName: "text-foreground",
+      ariaLabel: `${activeJobs.length} active jobs`,
+    },
+    {
+      label: "Remote",
+      value: remoteCount,
+      valueClassName: "text-blue-600 dark:text-blue-400",
+      ariaLabel: `${remoteCount} remote jobs`,
+    },
+    {
+      label: "Hybrid",
+      value: hybridCount,
+      valueClassName: "text-purple-600 dark:text-purple-400",
+      ariaLabel: `${hybridCount} hybrid jobs`,
+    },
+    {
+      label: "Onsite",
+      value: onsiteCount,
+      valueClassName: "text-orange-600 dark:text-orange-400",
+      ariaLabel: `${onsiteCount} on-site jobs`,
+    },
+    {
+      label: "Dismissed",
+      value: dismissedCount,
+      valueClassName: "text-muted-foreground",
+      ariaLabel: `${dismissedCount} dismissed jobs`,
+    },
+    {
+      label: "Showing",
+      value: rowCount,
+      valueClassName: "text-foreground",
+      ariaLabel: `Showing ${rowCount} of ${totalJobs} jobs`,
+    },
+  ];
+
   return (
     <div className="min-h-full bg-background">
       <a
@@ -573,82 +619,23 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           role="region"
           aria-label="Job statistics"
         >
-          <div
-            className="rounded-lg border border-border bg-card p-4 shadow-sm"
-            style={{ "--i": 0 } as CSSProperties}
-          >
-            <p className="text-sm font-medium text-muted-foreground">
-              Active Jobs
-            </p>
-            <p
-              className="mt-1 text-2xl font-bold text-foreground"
-              aria-label={`${activeJobs.length} active jobs`}
+          {statCards.map((card, index) => (
+            <div
+              key={card.label}
+              className="rounded-lg border border-border bg-card p-4 shadow-sm"
+              style={{ "--i": index } as CSSProperties}
             >
-              {activeJobs.length}
-            </p>
-          </div>
-          <div
-            className="rounded-lg border border-border bg-card p-4 shadow-sm"
-            style={{ "--i": 1 } as CSSProperties}
-          >
-            <p className="text-sm font-medium text-muted-foreground">Remote</p>
-            <p
-              className="mt-1 text-2xl font-bold text-blue-600 dark:text-blue-400"
-              aria-label={`${remoteCount} remote jobs`}
-            >
-              {remoteCount}
-            </p>
-          </div>
-          <div
-            className="rounded-lg border border-border bg-card p-4 shadow-sm"
-            style={{ "--i": 2 } as CSSProperties}
-          >
-            <p className="text-sm font-medium text-muted-foreground">Hybrid</p>
-            <p
-              className="mt-1 text-2xl font-bold text-purple-600 dark:text-purple-400"
-              aria-label={`${hybridCount} hybrid jobs`}
-            >
-              {hybridCount}
-            </p>
-          </div>
-          <div
-            className="rounded-lg border border-border bg-card p-4 shadow-sm"
-            style={{ "--i": 3 } as CSSProperties}
-          >
-            <p className="text-sm font-medium text-muted-foreground">Onsite</p>
-            <p
-              className="mt-1 text-2xl font-bold text-orange-600 dark:text-orange-400"
-              aria-label={`${onsiteCount} on-site jobs`}
-            >
-              {onsiteCount}
-            </p>
-          </div>
-          <div
-            className="rounded-lg border border-border bg-card p-4 shadow-sm"
-            style={{ "--i": 4 } as CSSProperties}
-          >
-            <p className="text-sm font-medium text-muted-foreground">Dismissed</p>
-            <p
-              className="mt-1 text-2xl font-bold text-muted-foreground"
-              aria-label={`${dismissedCount} dismissed jobs`}
-            >
-              {dismissedCount}
-            </p>
-          </div>
-          <div
-            className="rounded-lg border border-border bg-card p-4 shadow-sm"
-            style={{ "--i": 5 } as CSSProperties}
-          >
-            <p className="text-sm font-medium text-muted-foreground">
-              Showing
-            </p>
-            <p
-              className="mt-1 text-2xl font-bold text-foreground"
-              aria-label={`Showing ${rowCount} of ${totalJobs} jobs`}
-            >
-              {rowCount}
-            </p>
-          </div>
+              <p className="text-sm font-medium text-muted-foreground">
+                {card.label}
+              </p>
+              <p
+                className={`mt-1 text-2xl font-bold ${card.valueClassName}`}
+                aria-label={card.ariaLabel}
+              >
+                {card.value}
+              </p>
+            </div>
+          ))}
         </div>
 
         <div className="mb-4 space-y-3" role="search" aria-label="Job filters">

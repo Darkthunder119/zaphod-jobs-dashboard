@@ -229,6 +229,9 @@ export function ParticleGrid({
       // nearby particle displaced, so `hasMotion` would never settle and the
       // loop would run at 60fps indefinitely. Skipping the branch lets the
       // particles heal back to base and the loop idle as intended.
+      // Accepted trade-off: a stationary cursor no longer holds the local
+      // highlight — the particles ease back to their resting state while the
+      // pointer is still, and repulsion resumes on the next movement.
       const applyRepulsion = pointerMoved;
       pointerMoved = false;
 
