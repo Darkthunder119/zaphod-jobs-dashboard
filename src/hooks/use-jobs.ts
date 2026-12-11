@@ -6,10 +6,13 @@ import { type Database } from "@/lib/supabase/database.types";
 
 export type Job = Database["public"]["Tables"]["jobs"]["Row"];
 
+/**
+ * Reads are gated by Row-Level Security (RLS) on the 'jobs' table: the
+ * "Allow authenticated reads" policy only lets signed-in users select rows.
+ * Any per-user scoping must live in that policy (or in a user_id column),
+ * not in this query. If RLS is disabled, all rows will be returned.
+ */
 async function fetchJobs(): Promise<Job[]> {
-  // Reads are gated by RLS: the jobs table's "Allow authenticated reads"
-  // policy only lets signed-in users select rows. Any per-user scoping must
-  // live in that policy (or in a user_id column), not in this query.
   const supabase = createClient();
   const { data, error } = await supabase
     .from("jobs")
