@@ -21,6 +21,7 @@ export type Database = {
           created_at: string
           date_posted: string
           id: number
+          is_dismissed: boolean
           jd_hash: string | null
           location: string | null
           match_vs_resume: string | null
@@ -37,6 +38,7 @@ export type Database = {
           created_at?: string
           date_posted: string
           id?: never
+          is_dismissed?: boolean
           jd_hash?: string | null
           location?: string | null
           match_vs_resume?: string | null
@@ -52,6 +54,7 @@ export type Database = {
           created_at?: string
           date_posted?: string
           id?: never
+          is_dismissed?: boolean
           jd_hash?: string | null
           location?: string | null
           match_vs_resume?: string | null
@@ -68,7 +71,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      set_job_dismissed: {
+        Args: { p_dismissed: boolean; p_job_id: number }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never
