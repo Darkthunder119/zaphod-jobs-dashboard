@@ -442,6 +442,9 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     [handleDismissToggle]
   );
 
+  // TanStack Table returns functions that React Compiler cannot memoize
+  // safely; the library docs recommend skipping compilation for this hook.
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: visibleJobs,
     columns,
