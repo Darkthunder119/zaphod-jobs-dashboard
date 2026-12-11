@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { X } from "lucide-react";
+import { useSearchParams, useRouter } from "next/navigation";
+import { ErrorBanner } from "@/components/error-banner";
 
 /**
  * Surfaces the failure case of the magic-link flow: the auth callback route
@@ -14,28 +14,36 @@ import { X } from "lucide-react";
  * /login can remain statically prerendered despite useSearchParams.
  */
 export function AuthErrorNotice() {
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const errorParam = searchParams.get("error");
   const [dismissed, setDismissed] = useState(false);
 
-  if (searchParams.get("error") !== "auth" || dismissed) return null;
+  // Re-arm the banner whenever the error param changes: the replace() below
+  // (so a reload does not resurrect a dismissed error) and a fresh
+  // ?error=auth from another failed link. Adjusting state during render when
+  // a prop changes is the React-recommended alternative to a sync effect.
+  const [prevErrorParam, setPrevErrorParam] = useState(errorParam);
+  if (errorParam !== prevErrorParam) {
+    setPrevErrorParam(errorParam);
+    setDismissed(false);
+  }
+
+  if (errorParam !== "auth" || dismissed) return null;
 
   return (
-    <div
-      role="alert"
-      className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+    <ErrorBanner
+      onDismiss={() => {
+        setDismissed(true);
+        // Keep the URL honest: dismissal used to be state-only, so a reload
+        // re-showed the banner. Replace the query away (same page, no scroll
+        // jump) so state and URL agree.
+        router.replace("/login", { scroll: false });
+      }}
+      dismissLabel="Dismiss sign-in error"
     >
-      <span>
-        That sign-in link is invalid or has expired. Please request a new magic
-        link below.
-      </span>
-      <button
-        type="button"
-        onClick={() => setDismissed(true)}
-        aria-label="Dismiss sign-in error"
-        className="cursor-pointer rounded-full p-0.5 transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1"
-      >
-        <X className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </div>
+      That sign-in link is invalid or has expired. Please request a new magic
+      link below.
+    </ErrorBanner>
   );
 }

@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import {
+  useState,
+  useMemo,
+  useRef,
+  useEffect,
+  useCallback,
+  type CSSProperties,
+} from "react";
 import {
   useReactTable,
   getCoreRowModel,
@@ -17,6 +24,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useTheme } from "@/components/theme-provider";
+import { ErrorBanner } from "@/components/error-banner";
 import {
   Search,
   ArrowUpDown,
@@ -565,7 +573,10 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           role="region"
           aria-label="Job statistics"
         >
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+          <div
+            className="rounded-lg border border-border bg-card p-4 shadow-sm"
+            style={{ "--i": 0 } as CSSProperties}
+          >
             <p className="text-sm font-medium text-muted-foreground">
               Active Jobs
             </p>
@@ -576,7 +587,10 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               {activeJobs.length}
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+          <div
+            className="rounded-lg border border-border bg-card p-4 shadow-sm"
+            style={{ "--i": 1 } as CSSProperties}
+          >
             <p className="text-sm font-medium text-muted-foreground">Remote</p>
             <p
               className="mt-1 text-2xl font-bold text-blue-600 dark:text-blue-400"
@@ -585,7 +599,10 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               {remoteCount}
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+          <div
+            className="rounded-lg border border-border bg-card p-4 shadow-sm"
+            style={{ "--i": 2 } as CSSProperties}
+          >
             <p className="text-sm font-medium text-muted-foreground">Hybrid</p>
             <p
               className="mt-1 text-2xl font-bold text-purple-600 dark:text-purple-400"
@@ -594,7 +611,10 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               {hybridCount}
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+          <div
+            className="rounded-lg border border-border bg-card p-4 shadow-sm"
+            style={{ "--i": 3 } as CSSProperties}
+          >
             <p className="text-sm font-medium text-muted-foreground">Onsite</p>
             <p
               className="mt-1 text-2xl font-bold text-orange-600 dark:text-orange-400"
@@ -603,7 +623,10 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               {onsiteCount}
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+          <div
+            className="rounded-lg border border-border bg-card p-4 shadow-sm"
+            style={{ "--i": 4 } as CSSProperties}
+          >
             <p className="text-sm font-medium text-muted-foreground">Dismissed</p>
             <p
               className="mt-1 text-2xl font-bold text-muted-foreground"
@@ -612,7 +635,10 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               {dismissedCount}
             </p>
           </div>
-          <div className="rounded-lg border border-border bg-card p-4 shadow-sm">
+          <div
+            className="rounded-lg border border-border bg-card p-4 shadow-sm"
+            style={{ "--i": 5 } as CSSProperties}
+          >
             <p className="text-sm font-medium text-muted-foreground">
               Showing
             </p>
@@ -742,21 +768,13 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         </div>
 
         {isDismissError && (
-          <div
-            role="alert"
-            className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+          <ErrorBanner
+            className="mb-4"
+            onDismiss={() => resetDismissError()}
+            dismissLabel="Dismiss error"
           >
-            <span>
-              Failed to update the dismissed state. Your change was reverted.
-            </span>
-            <button
-              onClick={() => resetDismissError()}
-              className="cursor-pointer rounded-full p-0.5 transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">Dismiss error</span>
-            </button>
-          </div>
+            Failed to update the dismissed state. Your change was reverted.
+          </ErrorBanner>
         )}
 
         {/* Table */}

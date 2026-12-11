@@ -68,7 +68,24 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              // Reserved height matching AuthErrorNotice so the ?error=auth
+              // banner cannot shift the form down after hydration. Invisible
+              // (visibility: hidden) and aria-hidden; the text wraps exactly
+              // like the real banner at any viewport width.
+              <div
+                aria-hidden="true"
+                className="invisible flex items-center justify-between gap-3 rounded-lg border border-transparent px-4 py-3 text-sm"
+              >
+                <span>
+                  That sign-in link is invalid or has expired. Please request a
+                  new magic link below.
+                </span>
+                <span className="block h-5 w-5 shrink-0" />
+              </div>
+            }
+          >
             <AuthErrorNotice />
           </Suspense>
 

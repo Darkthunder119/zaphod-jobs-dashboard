@@ -36,7 +36,6 @@ export function ParticleGrid({
   const gridDimsRef = useRef({ cols: 0, rows: 0 });
   const mouseRef = useRef({ x: -9999, y: -9999 });
   const dimsRef = useRef({ width: 0, height: 0 });
-  const rafRef = useRef<number>(0);
   const isDarkRef = useRef(isDark);
 
   // Keep ref in sync without re-initialising the whole canvas loop
@@ -54,11 +53,23 @@ export function ParticleGrid({
 
     let dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
 
-    // Idle gating: the physics loop only runs while particles are still
-    // moving or the mouse is influencing them. Once everything settles we
-    // cancel rAF entirely (zero CPU on the login page) and `wake()` resumes
-    // it on mouse movement or resize.
-    let settled = false;
+    // Loop state — the single source of truth for the rAF loop.
+    // `raf === null` means no frame is scheduled; `settled` means the
+    // particles are at rest and only `wake()` can restart the loop. Both
+    // are mutated together in tick/wake/handleVisibility below, so they can
+    // never disagree. A hidden tab parks `raf` at null with `settled` still
+    // false; `handleVisibility` resumes the frame when the tab returns.
+    const loop = { raf: null as number | null, settled: false };
+
+    const reduceMotionQuery = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    );
+
+    // True once a mousemove has arrived since the last simulation frame.
+    // Repulsion is only applied while this is set (see `tick`), so a parked
+    // cursor lets the particles heal back to their base positions and the
+    // loop can idle instead of running forever.
+    let pointerMoved = false;
 
     const initParticles = (w: number, h: number, spacing: number) => {
       const cols = Math.ceil(w / spacing);
@@ -66,9 +77,7 @@ export function ParticleGrid({
       const particles: Particle[] = [];
       // Reduced motion: render the grid in its final state immediately
       // instead of fading particles in over the first second.
-      const reduceMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
+      const reduceMotion = reduceMotionQuery.matches;
 
       for (let c = 0; c < cols; c++) {
         for (let r = 0; r < rows; r++) {
@@ -124,78 +133,19 @@ export function ParticleGrid({
       return particlesRef.current[idx] ?? null;
     };
 
-    const tick = () => {
-      rafRef.current = 0;
+    // True while a particle is still animating — velocity, displacement from
+    // base, or opacity/size easing toward target. Drives the idle gate.
+    const hasMotion = (p: Particle): boolean =>
+      Math.abs(p.vx) > 0.01 ||
+      Math.abs(p.vy) > 0.01 ||
+      Math.abs(p.x - p.baseX) > 0.05 ||
+      Math.abs(p.y - p.baseY) > 0.05 ||
+      Math.abs(p.opacity - p.targetOpacity) > 0.005 ||
+      Math.abs(p.size - p.baseSize) > 0.02;
+
+    const draw = (particles: Particle[], colorChannel: string) => {
       const { width, height } = dimsRef.current;
-      const particles = particlesRef.current;
-      const mouse = mouseRef.current;
-      const colorChannel = isDarkRef.current ? "255, 255, 255" : "0, 0, 0";
-
       ctx.clearRect(0, 0, width, height);
-
-      const repulsionRadius = mouseRadius;
-      const repulsionStrength = 12;
-      const springStrength = 0.08;
-      const friction = 0.88;
-
-      let moving = false;
-
-      for (let i = 0; i < particles.length; i++) {
-        const p = particles[i];
-
-        const mDx = p.x - mouse.x;
-        const mDy = p.y - mouse.y;
-        const mDist = Math.sqrt(mDx * mDx + mDy * mDy);
-
-        if (mDist < repulsionRadius && mouse.x > -5000) {
-          const force = (1 - mDist / repulsionRadius) * repulsionStrength;
-
-          if (mDist > 0.001) {
-            p.vx += (mDx / mDist) * force;
-            p.vy += (mDy / mDist) * force;
-          }
-
-          const intensity = 1 - mDist / repulsionRadius;
-          p.targetOpacity = 0.3 + intensity * 0.6;
-          p.size = p.baseSize + intensity * 2;
-        } else {
-          p.targetOpacity = p.baseSize > 1 ? 0.1 : 0.05;
-          p.size += (p.baseSize - p.size) * 0.05;
-        }
-
-        p.vx += (p.baseX - p.x) * springStrength;
-        p.vy += (p.baseY - p.y) * springStrength;
-
-        p.vx *= friction;
-        p.vy *= friction;
-
-        p.x += p.vx;
-        p.y += p.vy;
-
-        p.opacity += (p.targetOpacity - p.opacity) * 0.1;
-
-        const maxDispersion = 120;
-        const dx = p.x - p.baseX;
-        const dy = p.y - p.baseY;
-        const d = Math.sqrt(dx * dx + dy * dy);
-        if (d > maxDispersion) {
-          const scale = maxDispersion / d;
-          p.x = p.baseX + dx * scale;
-          p.y = p.baseY + dy * scale;
-        }
-
-        // Track whether anything is still animating, so the loop can idle.
-        if (
-          Math.abs(p.vx) > 0.01 ||
-          Math.abs(p.vy) > 0.01 ||
-          Math.abs(p.x - p.baseX) > 0.05 ||
-          Math.abs(p.y - p.baseY) > 0.05 ||
-          Math.abs(p.opacity - p.targetOpacity) > 0.005 ||
-          Math.abs(p.size - p.baseSize) > 0.02
-        ) {
-          moving = true;
-        }
-      }
 
       // Draw connections — only check grid neighbours (right, bottom, bottom-right, bottom-left)
       // This cuts O(n²) down to O(n) while preserving the mesh look.
@@ -260,18 +210,105 @@ export function ParticleGrid({
         ctx.fillStyle = `rgba(${colorChannel}, ${p.opacity})`;
         ctx.fill();
       }
+    };
 
-      settled = !moving;
-      if (!settled) {
-        rafRef.current = requestAnimationFrame(tick);
+    const tick = () => {
+      loop.raf = null;
+      const particles = particlesRef.current;
+      const mouse = mouseRef.current;
+      const colorChannel = isDarkRef.current ? "255, 255, 255" : "0, 0, 0";
+
+      const repulsionRadius = mouseRadius;
+      const repulsionStrength = 12;
+      const springStrength = 0.08;
+      const friction = 0.88;
+
+      // Repulsion applies only while the pointer actually moved since the
+      // last frame. With a parked cursor inside the radius, the impulse
+      // (up to 12/frame) outweighs the spring (0.08) and would pin every
+      // nearby particle displaced, so `hasMotion` would never settle and the
+      // loop would run at 60fps indefinitely. Skipping the branch lets the
+      // particles heal back to base and the loop idle as intended.
+      const applyRepulsion = pointerMoved;
+      pointerMoved = false;
+
+      let moving = false;
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+
+        const mDx = p.x - mouse.x;
+        const mDy = p.y - mouse.y;
+        const mDist = Math.sqrt(mDx * mDx + mDy * mDy);
+
+        if (applyRepulsion && mDist < repulsionRadius && mouse.x > -5000) {
+          const force = (1 - mDist / repulsionRadius) * repulsionStrength;
+
+          if (mDist > 0.001) {
+            p.vx += (mDx / mDist) * force;
+            p.vy += (mDy / mDist) * force;
+          }
+
+          const intensity = 1 - mDist / repulsionRadius;
+          p.targetOpacity = 0.3 + intensity * 0.6;
+          p.size = p.baseSize + intensity * 2;
+        } else {
+          p.targetOpacity = p.baseSize > 1 ? 0.1 : 0.05;
+          p.size += (p.baseSize - p.size) * 0.05;
+        }
+
+        p.vx += (p.baseX - p.x) * springStrength;
+        p.vy += (p.baseY - p.y) * springStrength;
+
+        p.vx *= friction;
+        p.vy *= friction;
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        p.opacity += (p.targetOpacity - p.opacity) * 0.1;
+
+        const maxDispersion = 120;
+        const dx = p.x - p.baseX;
+        const dy = p.y - p.baseY;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > maxDispersion) {
+          const scale = maxDispersion / d;
+          p.x = p.baseX + dx * scale;
+          p.y = p.baseY + dy * scale;
+        }
+
+        // Track whether anything is still animating, so the loop can idle.
+        if (hasMotion(p)) {
+          moving = true;
+        }
+      }
+
+      draw(particles, colorChannel);
+
+      loop.settled = !moving;
+      if (!loop.settled) {
+        // rAF callbacks only fire while the tab is visible, so a direct
+        // reschedule here is equivalent to going through `schedule()`.
+        loop.raf = requestAnimationFrame(tick);
       }
     };
 
-    const wake = () => {
-      settled = false;
-      if (rafRef.current === 0 && !document.hidden) {
-        rafRef.current = requestAnimationFrame(tick);
+    // Start a frame if none is pending. Never schedules while the simulation
+    // has settled or the tab is hidden.
+    const schedule = () => {
+      if (loop.raf === null && !loop.settled && !document.hidden) {
+        loop.raf = requestAnimationFrame(tick);
       }
+    };
+
+    // Idle gating: the physics loop only runs while particles are still
+    // moving. Once everything settles we cancel rAF entirely (zero CPU on
+    // the login page) and `wake()` resumes it on pointer movement, resize or
+    // a reduced-motion change.
+    const wake = () => {
+      loop.settled = false;
+      schedule();
     };
 
     resize();
@@ -282,11 +319,16 @@ export function ParticleGrid({
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
       };
+      pointerMoved = true;
       wake();
     };
 
     const onMouseLeave = () => {
       mouseRef.current = { x: -9999, y: -9999 };
+      pointerMoved = false;
+      // Restart the loop so displaced particles ease back to their base
+      // positions instead of freezing mid-displacement.
+      wake();
     };
 
     window.addEventListener("mousemove", onMouseMove);
@@ -297,13 +339,30 @@ export function ParticleGrid({
 
     const handleVisibility = () => {
       if (document.hidden) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = 0;
-      } else if (!settled) {
-        rafRef.current = requestAnimationFrame(tick);
+        if (loop.raf !== null) {
+          cancelAnimationFrame(loop.raf);
+          loop.raf = null;
+        }
+      } else {
+        // Resume only if the simulation was mid-flight when the tab hid.
+        schedule();
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
+
+    // Honour a mid-session prefers-reduced-motion flip: snap every particle
+    // to its final state (velocity/position still heal via the loop) instead
+    // of waiting for the next resize to re-run initParticles.
+    const handleReducedMotionChange = () => {
+      if (reduceMotionQuery.matches) {
+        for (const p of particlesRef.current) {
+          p.opacity = p.targetOpacity;
+          p.size = p.baseSize;
+        }
+      }
+      wake();
+    };
+    reduceMotionQuery.addEventListener("change", handleReducedMotionChange);
 
     wake();
 
@@ -311,9 +370,15 @@ export function ParticleGrid({
       window.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseleave", onMouseLeave);
       document.removeEventListener("visibilitychange", handleVisibility);
+      reduceMotionQuery.removeEventListener(
+        "change",
+        handleReducedMotionChange
+      );
       resizeObserver.disconnect();
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = 0;
+      if (loop.raf !== null) {
+        cancelAnimationFrame(loop.raf);
+        loop.raf = null;
+      }
     };
   }, [mouseRadius, particleSpacing]); // NOTE: isDark intentionally omitted — read via ref
 
