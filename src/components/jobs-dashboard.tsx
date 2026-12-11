@@ -10,6 +10,7 @@ import {
   type ColumnDef,
   type SortingState,
   type ColumnFiltersState,
+  type RowData,
 } from "@tanstack/react-table";
 import { useJobs, useSetJobDismissed, type Job } from "@/hooks/use-jobs";
 import { createClient } from "@/lib/supabase/client";
@@ -52,20 +53,29 @@ const dayFormatter = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
 });
 
-const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_ONLY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** Parses date-only values at local midnight (a bare `new Date("YYYY-MM-DD")` is UTC). */
+/**
+ * Parses date-only values at local midnight (a bare `new Date("YYYY-MM-DD")`
+ * is parsed as UTC and can render the previous day in US timezones).
+ */
 function parseDate(value: string): Date | null {
-  const date = new Date(
-    DATE_ONLY_PATTERN.test(value) ? `${value}T00:00:00` : value
-  );
+  const match = DATE_ONLY_PATTERN.exec(value);
+  const date = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function DateCell({ value }: { value: string | null }) {
   const date = value ? parseDate(value) : null;
   if (!value || !date) {
-    return <span aria-label="Date not available">—</span>;
+    return (
+      <span title="Date not available">
+        <span aria-hidden="true">—</span>
+        <span className="sr-only">Date not available</span>
+      </span>
+    );
   }
   return <time dateTime={value}>{dayFormatter.format(date)}</time>;
 }
@@ -86,6 +96,7 @@ function DismissCheckbox({ job, pending, onToggle }: DismissCheckboxProps) {
       onChange={(e) => onToggle(job.id, e.target.checked)}
       aria-label={label}
       data-dismiss-checkbox
+      data-job-id={job.id}
       className="h-4 w-4 cursor-pointer rounded accent-zinc-900 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40 dark:accent-zinc-100"
     />
   );
@@ -93,19 +104,21 @@ function DismissCheckbox({ job, pending, onToggle }: DismissCheckboxProps) {
 
 interface EmptyResultsMessageProps {
   jobsCount: number;
-  visibleCount: number;
-  hasFilters: boolean;
+  activeCount: number;
+  showDismissed: boolean;
 }
 
 function EmptyResultsMessage({
   jobsCount,
-  visibleCount,
-  hasFilters,
+  activeCount,
+  showDismissed,
 }: EmptyResultsMessageProps) {
   if (jobsCount === 0) {
     return <>Your job list is empty. Add your first job to get started!</>;
   }
-  if (visibleCount === 0 && !hasFilters) {
+  // Key off the cause, not the filters: with everything dismissed the table
+  // would be empty even with the search/filters cleared.
+  if (!showDismissed && activeCount === 0) {
     return (
       <>
         No active jobs — everything is dismissed. Turn on &quot;Show
@@ -143,9 +156,13 @@ function useVisibleJobs(jobs: Job[], showDismissed: boolean) {
   };
 }
 
-interface JobsTableMeta {
-  pendingDismissIds: ReadonlySet<number>;
-  onDismissToggle: (jobId: number, dismissed: boolean) => void;
+// Module augmentation so `table.options.meta` is typed without casts.
+declare module "@tanstack/react-table" {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match TableMeta<TData> to merge
+  interface TableMeta<TData extends RowData> {
+    pendingDismissIds: ReadonlySet<number>;
+    onDismissToggle: (jobId: number, dismissed: boolean) => void;
+  }
 }
 
 interface JobsDashboardProps {
@@ -171,11 +188,16 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
   } = useSetJobDismissed();
   // Per-job pending set: a single mutation's isPending/variables only track
   // the latest call, so concurrent dismissals would re-enable each other's
-  // checkboxes. Refs are read during render but written only in handlers.
-  const pendingDismissIdsRef = useRef(new Set<number>());
-  // Index of the checkbox that was focused when a row got dismissed; used to
-  // move focus to the next row after the dismissed row unmounts.
-  const dismissedFocusIndexRef = useRef<number | null>(null);
+  // checkboxes. State (not a ref) so the checkboxes re-render when it changes.
+  const [pendingDismissIds, setPendingDismissIds] = useState<
+    ReadonlySet<number>
+  >(() => new Set());
+  // Set when a dismissal unmounts a row: which row disappeared, and which
+  // row's checkbox should receive focus afterwards.
+  const pendingFocusRef = useRef<{
+    dismissedJobId: number;
+    nextJobId: number | null;
+  } | null>(null);
 
   const statsRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLDivElement>(null);
@@ -186,18 +208,6 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     jobs,
     showDismissed
   );
-
-  // Keep the page in range when dismissing shrinks the list
-  // (autoResetPageIndex is off, so TanStack won't do it for us).
-  useEffect(() => {
-    const lastPage = Math.max(
-      0,
-      Math.ceil(visibleJobs.length / pagination.pageSize) - 1
-    );
-    if (pagination.pageIndex > lastPage) {
-      setPagination((prev) => ({ ...prev, pageIndex: lastPage }));
-    }
-  }, [visibleJobs.length, pagination.pageIndex, pagination.pageSize]);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -251,35 +261,56 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
   const handleDismissToggle = useCallback(
     (jobId: number, dismissed: boolean) => {
-      const pending = pendingDismissIdsRef.current;
-      if (pending.has(jobId)) return;
-      // If this dismissal will unmount the row, remember where focus was so
-      // it can land on the next row's checkbox instead of <body>.
+      if (pendingDismissIds.has(jobId)) return;
+      // If this dismissal will unmount the row, remember which row should get
+      // focus once it is gone (by job id, since DOM order shifts).
       if (dismissed && !showDismissed) {
         const boxes = Array.from(
           document.querySelectorAll<HTMLInputElement>("[data-dismiss-checkbox]")
         );
-        dismissedFocusIndexRef.current = boxes.indexOf(
-          document.activeElement as HTMLInputElement
+        const index = boxes.findIndex(
+          (box) => box.dataset.jobId === String(jobId)
         );
+        const next = boxes[index + 1];
+        pendingFocusRef.current = {
+          dismissedJobId: jobId,
+          nextJobId: next ? Number(next.dataset.jobId) : null,
+        };
       }
-      pending.add(jobId);
+      setPendingDismissIds((prev) => new Set(prev).add(jobId));
       dismissJob(
         { jobId, dismissed },
-        { onSettled: () => pending.delete(jobId) }
+        {
+          onSettled: () =>
+            setPendingDismissIds((prev) => {
+              const next = new Set(prev);
+              next.delete(jobId);
+              return next;
+            }),
+        }
       );
     },
-    [dismissJob, showDismissed]
+    [dismissJob, pendingDismissIds, showDismissed]
   );
 
+  // No dependency array on purpose: the ref is set during the click, but the
+  // row only unmounts on a later render (TanStack Query delivers the optimistic
+  // cache update through its scheduler), so re-check after every render until
+  // the dismissed row is actually gone from the DOM.
   useEffect(() => {
-    const index = dismissedFocusIndexRef.current;
-    if (index === null) return;
-    dismissedFocusIndexRef.current = null;
-    const boxes = Array.from(
-      document.querySelectorAll<HTMLInputElement>("[data-dismiss-checkbox]")
+    const pendingFocus = pendingFocusRef.current;
+    if (!pendingFocus) return;
+    const dismissedStillMounted = document.querySelector(
+      `[data-dismiss-checkbox][data-job-id="${pendingFocus.dismissedJobId}"]`
     );
-    const target = boxes[Math.min(index, boxes.length - 1)];
+    if (dismissedStillMounted) return;
+    pendingFocusRef.current = null;
+    const target =
+      pendingFocus.nextJobId !== null
+        ? document.querySelector<HTMLInputElement>(
+            `[data-dismiss-checkbox][data-job-id="${pendingFocus.nextJobId}"]:not(:disabled)`
+          )
+        : null;
     (target ?? searchRef.current)?.focus();
   });
 
@@ -292,12 +323,14 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         enableColumnFilter: false,
         enableGlobalFilter: false,
         cell: ({ row, table }) => {
-          const meta = table.options.meta as JobsTableMeta | undefined;
           return (
             <DismissCheckbox
               job={row.original}
-              pending={meta?.pendingDismissIds.has(row.original.id) ?? false}
-              onToggle={meta?.onDismissToggle ?? handleDismissToggle}
+              pending={
+                table.options.meta?.pendingDismissIds.has(row.original.id) ??
+                false
+              }
+              onToggle={table.options.meta?.onDismissToggle ?? handleDismissToggle}
             />
           );
         },
@@ -424,13 +457,23 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     onPaginationChange: setPagination,
     autoResetPageIndex: false,
     meta: {
-      pendingDismissIds: pendingDismissIdsRef.current,
+      pendingDismissIds,
       onDismissToggle: handleDismissToggle,
-    } satisfies JobsTableMeta,
+    },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
+  });
+
+  // Keep the page in range when rows shrink (dismissal or filtering):
+  // autoResetPageIndex is off, so TanStack won't do it for us.
+  // No dependency array: page count depends on filters/sorting too.
+  useEffect(() => {
+    const lastPage = Math.max(0, table.getPageCount() - 1);
+    if (table.getState().pagination.pageIndex > lastPage) {
+      table.setPageIndex(lastPage);
+    }
   });
 
   const activeFilters = useMemo(
@@ -834,12 +877,8 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
                     >
                       <EmptyResultsMessage
                         jobsCount={jobs.length}
-                        visibleCount={totalJobs}
-                        hasFilters={
-                          globalFilter !== "" ||
-                          activeFilters.length > 0 ||
-                          showDismissed
-                        }
+                        activeCount={activeJobs.length}
+                        showDismissed={showDismissed}
                       />
                     </td>
                   </tr>
