@@ -1,15 +1,12 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, Suspense } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ParticleGrid } from "@/components/particle-grid";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useTheme } from "@/components/theme-provider";
+import { AuthErrorNotice } from "@/components/auth-error-notice";
 import { Mail, Loader2, ArrowRight } from "lucide-react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-
-gsap.registerPlugin(useGSAP);
 
 function isEmailValid(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -23,39 +20,6 @@ export default function LoginPage() {
   const [error, setError] = useState("");
 
   const { isDark, toggleTheme } = useTheme();
-  const containerRef = useRef<HTMLDivElement>(null);
-  const formRef = useRef<HTMLDivElement>(null);
-  const titleRef = useRef<HTMLDivElement>(null);
-
-  useGSAP(
-    () => {
-      gsap.fromTo(
-        titleRef.current?.children || [],
-        { y: 40, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 1,
-          stagger: 0.15,
-          ease: "power3.out",
-          delay: 0.2,
-        }
-      );
-
-      gsap.fromTo(
-        formRef.current,
-        { y: 30, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.8,
-          ease: "power3.out",
-          delay: 0.6,
-        }
-      );
-    },
-    { scope: containerRef }
-  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,7 +50,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div ref={containerRef} className="relative min-h-full">
+    <div className="relative min-h-full">
       <ParticleGrid isDark={isDark} className="z-0" />
 
       <div className="absolute top-4 right-4 z-20">
@@ -95,7 +59,7 @@ export default function LoginPage() {
 
       <div className="relative z-10 flex min-h-full flex-col items-center justify-center px-4 py-12">
         <div className="w-full max-w-md space-y-8">
-          <div ref={titleRef} className="text-center">
+          <div className="entrance-stagger-wide text-center">
             <h1 className="text-4xl font-bold tracking-tight text-foreground">
               Zaphod Jobs
             </h1>
@@ -104,7 +68,11 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <div ref={formRef}>
+          <Suspense fallback={null}>
+            <AuthErrorNotice />
+          </Suspense>
+
+          <div className="entrance-form">
             {sent ? (
               <div
                 role="status"

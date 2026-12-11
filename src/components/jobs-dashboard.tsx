@@ -30,10 +30,6 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-
-gsap.registerPlugin(useGSAP);
 
 const workplaceModeColors: Record<string, string> = {
   remote: "bg-blue-500/15 text-blue-700 dark:bg-blue-400/20 dark:text-blue-300",
@@ -199,46 +195,12 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     nextJobId: number | null;
   } | null>(null);
 
-  const statsRef = useRef<HTMLDivElement>(null);
-  const tableRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Dismissed jobs are hidden unless "Show dismissed" is on.
   const { activeJobs, visibleJobs, dismissedCount, counts } = useVisibleJobs(
     jobs,
     showDismissed
-  );
-
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  useGSAP(
-    () => {
-      gsap.fromTo(
-        statsRef.current?.children || [],
-        { y: 20, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.5,
-          stagger: 0.08,
-          ease: "power2.out",
-          delay: 0.2,
-        }
-      );
-
-      gsap.fromTo(
-        tableRef.current,
-        { y: 30, opacity: 0 },
-        {
-          y: 0,
-          opacity: 1,
-          duration: 0.7,
-          ease: "power2.out",
-          delay: 0.5,
-        }
-      );
-    },
-    { scope: containerRef }
   );
 
   useEffect(() => {
@@ -565,7 +527,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
   const { remote: remoteCount, hybrid: hybridCount, onsite: onsiteCount } = counts;
 
   return (
-    <div ref={containerRef} className="min-h-full bg-background">
+    <div className="min-h-full bg-background">
       <a
         href="#jobs-table"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-4 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
@@ -599,8 +561,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <div
-          ref={statsRef}
-          className="mb-6 grid grid-cols-3 gap-4 sm:grid-cols-6"
+          className="entrance-stagger mb-6 grid grid-cols-3 gap-4 sm:grid-cols-6"
           role="region"
           aria-label="Job statistics"
         >
@@ -801,8 +762,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         {/* Table */}
         <div
           id="jobs-table"
-          ref={tableRef}
-          className="overflow-hidden rounded-lg border border-border shadow-sm"
+          className="entrance-table overflow-hidden rounded-lg border border-border shadow-sm"
           role="region"
           aria-label="Jobs table"
           tabIndex={-1}

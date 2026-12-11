@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useEffect } from "react";
-import gsap from "gsap";
 
 interface Particle {
   x: number;
@@ -55,15 +54,27 @@ export function ParticleGrid({
 
     let dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
 
-    const initParticles = (w: number, h: number) => {
-      const cols = Math.ceil(w / particleSpacing);
-      const rows = Math.ceil(h / particleSpacing);
+    // Idle gating: the physics loop only runs while particles are still
+    // moving or the mouse is influencing them. Once everything settles we
+    // cancel rAF entirely (zero CPU on the login page) and `wake()` resumes
+    // it on mouse movement or resize.
+    let settled = false;
+
+    const initParticles = (w: number, h: number, spacing: number) => {
+      const cols = Math.ceil(w / spacing);
+      const rows = Math.ceil(h / spacing);
       const particles: Particle[] = [];
+      // Reduced motion: render the grid in its final state immediately
+      // instead of fading particles in over the first second.
+      const reduceMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
 
       for (let c = 0; c < cols; c++) {
         for (let r = 0; r < rows; r++) {
-          const bx = c * particleSpacing + particleSpacing / 2;
-          const by = r * particleSpacing + particleSpacing / 2;
+          const bx = c * spacing + spacing / 2;
+          const by = r * spacing + spacing / 2;
+          const targetOpacity = Math.random() * 0.12 + 0.03;
           particles.push({
             x: bx,
             y: by,
@@ -71,8 +82,8 @@ export function ParticleGrid({
             baseY: by,
             size: Math.random() * 1.2 + 0.4,
             baseSize: Math.random() * 1.2 + 0.4,
-            opacity: 0,
-            targetOpacity: Math.random() * 0.12 + 0.03,
+            opacity: reduceMotion ? targetOpacity : 0,
+            targetOpacity,
             vx: 0,
             vy: 0,
             col: c,
@@ -97,7 +108,12 @@ export function ParticleGrid({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       dimsRef.current = { width: rect.width, height: rect.height };
-      initParticles(rect.width, rect.height);
+      // Sparser grid on small viewports: far fewer particles to simulate and
+      // draw on phones, without visibly changing the look.
+      const effectiveSpacing =
+        rect.width < 640 ? particleSpacing * 1.6 : particleSpacing;
+      initParticles(rect.width, rect.height, effectiveSpacing);
+      wake();
     };
 
     const getParticleAt = (c: number, r: number) => {
@@ -109,6 +125,7 @@ export function ParticleGrid({
     };
 
     const tick = () => {
+      rafRef.current = 0;
       const { width, height } = dimsRef.current;
       const particles = particlesRef.current;
       const mouse = mouseRef.current;
@@ -120,6 +137,8 @@ export function ParticleGrid({
       const repulsionStrength = 12;
       const springStrength = 0.08;
       const friction = 0.88;
+
+      let moving = false;
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
@@ -163,6 +182,18 @@ export function ParticleGrid({
           const scale = maxDispersion / d;
           p.x = p.baseX + dx * scale;
           p.y = p.baseY + dy * scale;
+        }
+
+        // Track whether anything is still animating, so the loop can idle.
+        if (
+          Math.abs(p.vx) > 0.01 ||
+          Math.abs(p.vy) > 0.01 ||
+          Math.abs(p.x - p.baseX) > 0.05 ||
+          Math.abs(p.y - p.baseY) > 0.05 ||
+          Math.abs(p.opacity - p.targetOpacity) > 0.005 ||
+          Math.abs(p.size - p.baseSize) > 0.02
+        ) {
+          moving = true;
         }
       }
 
@@ -230,7 +261,17 @@ export function ParticleGrid({
         ctx.fill();
       }
 
-      rafRef.current = requestAnimationFrame(tick);
+      settled = !moving;
+      if (!settled) {
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+
+    const wake = () => {
+      settled = false;
+      if (rafRef.current === 0 && !document.hidden) {
+        rafRef.current = requestAnimationFrame(tick);
+      }
     };
 
     resize();
@@ -241,6 +282,7 @@ export function ParticleGrid({
         x: e.clientX - rect.left,
         y: e.clientY - rect.top,
       };
+      wake();
     };
 
     const onMouseLeave = () => {
@@ -256,19 +298,14 @@ export function ParticleGrid({
     const handleVisibility = () => {
       if (document.hidden) {
         cancelAnimationFrame(rafRef.current);
-      } else {
+        rafRef.current = 0;
+      } else if (!settled) {
         rafRef.current = requestAnimationFrame(tick);
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
-    rafRef.current = requestAnimationFrame(tick);
-
-    gsap.fromTo(
-      canvas,
-      { opacity: 0 },
-      { opacity: 1, duration: 1.2, ease: "power2.out", delay: 0.2 }
-    );
+    wake();
 
     return () => {
       window.removeEventListener("mousemove", onMouseMove);
@@ -276,6 +313,7 @@ export function ParticleGrid({
       document.removeEventListener("visibilitychange", handleVisibility);
       resizeObserver.disconnect();
       cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
     };
   }, [mouseRadius, particleSpacing]); // NOTE: isDark intentionally omitted — read via ref
 
@@ -287,7 +325,7 @@ export function ParticleGrid({
     >
       <canvas
         ref={canvasRef}
-        className="absolute inset-0 w-full h-full"
+        className="canvas-fade-in absolute inset-0 w-full h-full"
         style={{ 
           touchAction: "none",
           pointerEvents: "none",
