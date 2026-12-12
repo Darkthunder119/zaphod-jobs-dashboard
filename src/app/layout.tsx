@@ -20,6 +20,30 @@ export const metadata: Metadata = {
   description: "The register of your job search",
 };
 
+// Runs before hydration so the first paint matches the stored theme. Storage
+// and matchMedia access can throw (Safari private mode, blocked storage), so
+// every read is guarded: fall back to the OS preference, then to the light
+// default, but always set one of the theme classes.
+const themeInitScript = `
+  (function () {
+    var isDark = false;
+    try {
+      var theme = localStorage.getItem("theme");
+      isDark = theme
+        ? theme === "dark"
+        : window.matchMedia("(prefers-color-scheme: dark)").matches;
+    } catch (error) {
+      try {
+        isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      } catch (matchMediaError) {
+        isDark = false;
+      }
+    }
+    document.documentElement.classList.toggle("dark", isDark);
+    document.documentElement.classList.toggle("light", !isDark);
+  })();
+`;
+
 export default function RootLayout({
   children,
 }: {
@@ -32,16 +56,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">
-        <script>
-          {`
-            (function() {
-              var theme = localStorage.getItem("theme");
-              var isDark = theme === "dark" || (!theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
-              document.documentElement.classList.toggle("dark", isDark);
-              document.documentElement.classList.toggle("light", !isDark);
-            })();
-          `}
-        </script>
+        <script>{themeInitScript}</script>
         <ThemeProvider>
           <QueryProvider>{children}</QueryProvider>
         </ThemeProvider>

@@ -337,12 +337,12 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           return (
             <span
               className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs"
-              aria-label={`Workplace mode: ${workplaceModeLabels[mode] || mode}`}
+              aria-label={`Workplace mode: ${workplaceModeLabels[mode] ?? mode}`}
             >
               <span aria-hidden="true" className="text-[9px]">
-                {workplaceModeGlyphs[mode] ?? "○"}
+                {workplaceModeGlyphs[mode] ?? "·"}
               </span>
-              {workplaceModeLabels[mode] || mode}
+              {workplaceModeLabels[mode] ?? mode}
             </span>
           );
         },
