@@ -5,52 +5,57 @@
    not the OS prefers-color-scheme media query (Tailwind v4's default). */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* "The Register" palette: ink on paper. Stamp red is reserved for
+   destructive/dismissed states and ledger green for confirmations, so
+   neither becomes decorative chrome. */
 :root {
   color-scheme: light;
-  --background: #ffffff;
-  --foreground: #171717;
-  --card: #ffffff;
-  --card-foreground: #171717;
-  --popover: #ffffff;
-  --popover-foreground: #171717;
-  --primary: #171717;
-  --primary-foreground: #fafafa;
-  --secondary: #f5f5f5;
-  --secondary-foreground: #171717;
-  --muted: #f5f5f5;
-  --muted-foreground: #737373;
-  --accent: #f5f5f5;
-  --accent-foreground: #171717;
-  --destructive: #ef4444;
-  --destructive-foreground: #fafafa;
-  --border: #e5e5e5;
-  --input: #e5e5e5;
-  --ring: #171717;
-  --radius: 0.5rem;
+  --background: #f3f1ea;
+  --foreground: #1c1a16;
+  --card: #f7f5ef;
+  --card-foreground: #1c1a16;
+  --popover: #f7f5ef;
+  --popover-foreground: #1c1a16;
+  --primary: #1c1a16;
+  --primary-foreground: #f3f1ea;
+  --secondary: #e7e3d8;
+  --secondary-foreground: #1c1a16;
+  --muted: #e9e6dc;
+  --muted-foreground: #6b675b;
+  --accent: #e7e3d8;
+  --accent-foreground: #1c1a16;
+  --destructive: #a63a2e;
+  --destructive-foreground: #f7f5ef;
+  --success: #315b43;
+  --border: #d5d0c2;
+  --input: #c9c4b5;
+  --ring: #1c1a16;
+  --radius: 0.125rem;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #0a0a0a;
-  --foreground: #ededed;
-  --card: #0a0a0a;
-  --card-foreground: #ededed;
-  --popover: #0a0a0a;
-  --popover-foreground: #ededed;
-  --primary: #ededed;
-  --primary-foreground: #171717;
-  --secondary: #171717;
-  --secondary-foreground: #ededed;
-  --muted: #171717;
-  --muted-foreground: #a1a1aa;
-  --accent: #171717;
-  --accent-foreground: #ededed;
-  --destructive: #ef4444;
-  --destructive-foreground: #fafafa;
-  --border: #262626;
-  --input: #262626;
-  --ring: #ededed;
-  --radius: 0.5rem;
+  --background: #161512;
+  --foreground: #eae7de;
+  --card: #1b1a16;
+  --card-foreground: #eae7de;
+  --popover: #1b1a16;
+  --popover-foreground: #eae7de;
+  --primary: #eae7de;
+  --primary-foreground: #161512;
+  --secondary: #26241f;
+  --secondary-foreground: #eae7de;
+  --muted: #23211c;
+  --muted-foreground: #a39e90;
+  --accent: #26241f;
+  --accent-foreground: #eae7de;
+  --destructive: #c0564a;
+  --destructive-foreground: #161512;
+  --success: #86ae94;
+  --border: #34312a;
+  --input: #3e3a32;
+  --ring: #eae7de;
+  --radius: 0.125rem;
 }
 
 @theme inline {
@@ -70,22 +75,22 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
+  --radius-sm: calc(var(--radius) - 1px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-public-sans);
+  --font-serif: var(--font-newsreader);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* No `@media (prefers-color-scheme: dark)` fallback block here: the inline
    script in layout.tsx always sets `.dark` or `.light` on <html> before
-   first paint, so the class blocks above are the single source of truth.
-   (The old media block duplicated all 22 dark tokens and could drift from
-   `.dark`; with class-based theming it is also dead code whenever JS runs.) */
+   first paint, so the class blocks above are the single source of truth. */
 
 html {
   scroll-behavior: smooth;
@@ -94,8 +99,21 @@ html {
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
   transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+::selection {
+  background-color: var(--foreground);
+  color: var(--background);
+}
+
+/* Double rule that frames mastheads and the login cover: a 2px rule, a
+   hairline gap, then a 1px rule, like the head of a printed register. */
+.rule-double {
+  border-top: 2px solid var(--foreground);
+  border-bottom: 1px solid var(--foreground);
+  height: 5px;
 }
 
 /* Accessibility utilities */
@@ -124,74 +142,6 @@ body {
   }
   body {
     transition: none;
-  }
-}
-
-/* Entrance animations.
-   Defined only under `prefers-reduced-motion: no-preference`: users who ask
-   for reduced motion get content in its final state immediately, with no
-   JS-driven opacity:0 hiding. Replaces the former GSAP entrance tweens. */
-@keyframes entrance-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(var(--entrance-offset, 20px));
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* Entrance animations use `backwards` (not `both`) so the finished
-     animation does not retain its final keyframe values. A retained
-     `transform: translateY(0)` would make the element a permanent
-     containing block / stacking context for any future fixed-position
-     descendant (dropdown, dialog, …); the natural style is already the
-     final state (opacity 1, no transform), so `backwards` is visually
-     identical while removing the hazard. */
-
-  /* Dashboard stat cards: 0.08s stagger after 0.2s, matching the old tween.
-     `--i` is set per card (jobs-dashboard.tsx) so a seventh card continues
-     the stagger instead of silently animating at 0s. */
-  .entrance-stagger > * {
-    animation: entrance-fade-up 0.5s ease-out backwards;
-    animation-delay: calc(0.2s + 0.08s * var(--i, 0));
-  }
-
-  /* Jobs table: 0.5s delay, 30px rise */
-  .entrance-table {
-    --entrance-offset: 30px;
-    animation: entrance-fade-up 0.7s ease-out 0.5s backwards;
-  }
-
-  /* Login title children: 0.15s stagger after 0.2s, 40px rise, 1s duration.
-     `--i` is set per child (login/page.tsx) instead of hardcoded
-     nth-child delays. */
-  .entrance-stagger-wide > * {
-    --entrance-offset: 40px;
-    animation: entrance-fade-up 1s ease-out backwards;
-    animation-delay: calc(0.2s + 0.15s * var(--i, 0));
-  }
-
-  /* Login form card: 0.6s delay, 30px rise */
-  .entrance-form {
-    --entrance-offset: 30px;
-    animation: entrance-fade-up 0.8s ease-out 0.6s backwards;
-  }
-
-  /* Login particle canvas fade-in */
-  .canvas-fade-in {
-    animation: fade-in 1.2s ease-out 0.2s backwards;
   }
 }
 

@@ -16,34 +16,36 @@ export default function DashboardError({
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="max-w-md space-y-6 text-center">
-        <h2 className="text-2xl font-bold text-foreground">
+      <div className="w-full max-w-md">
+        <div className="rule-double" aria-hidden="true" />
+        <h2 className="mt-6 font-serif text-3xl text-foreground">
           Something went wrong
         </h2>
-        <p className="text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground">
           We couldn&apos;t load your jobs dashboard. This might be a temporary
           issue.
         </p>
         {process.env.NODE_ENV === "development" && (
-          <pre className="overflow-auto rounded-md bg-muted p-4 text-left text-xs text-muted-foreground">
+          <pre className="mt-4 overflow-auto border-l-2 border-border pl-3 text-left text-xs text-muted-foreground">
             {error.message}
             {error.digest && <div>Digest: {error.digest}</div>}
           </pre>
         )}
-        <div className="flex justify-center gap-3">
+        <div className="mt-6 flex gap-4">
           <button
             onClick={reset}
-            className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-colors hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:ring-offset-2"
+            className="cursor-pointer rounded-sm bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             Try again
           </button>
           <a
             href="/login"
-            className="inline-flex cursor-pointer items-center rounded-lg border border-input bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            className="inline-flex cursor-pointer items-center rounded-sm px-2 py-2 text-sm text-foreground underline underline-offset-4 transition-colors hover:decoration-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             Go to sign in
           </a>
         </div>
+        <div className="rule-double mt-8" aria-hidden="true" />
       </div>
     </div>
   );

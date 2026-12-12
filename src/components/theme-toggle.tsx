@@ -12,15 +12,15 @@ export function ThemeToggle({ isDark, onToggle, className = "" }: ThemeTogglePro
   return (
     <button
       onClick={onToggle}
-      className={`inline-flex cursor-pointer items-center justify-center rounded-full border border-input bg-background p-2.5 text-foreground shadow-sm hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 transition-colors ${className}`}
+      className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-input text-foreground transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${className}`}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
       aria-pressed={isDark}
       title={isDark ? "Switch to light mode" : "Switch to dark mode"}
     >
       {isDark ? (
-        <Sun className="h-4 w-4" aria-hidden="true" />
+        <Sun className="h-3.5 w-3.5" aria-hidden="true" />
       ) : (
-        <Moon className="h-4 w-4" aria-hidden="true" />
+        <Moon className="h-3.5 w-3.5" aria-hidden="true" />
       )}
     </button>
   );
