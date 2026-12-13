@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   useReactTable,
+  flexRender,
   getCoreRowModel,
   getSortedRowModel,
   getFilteredRowModel,
@@ -900,7 +901,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
                             key={cell.id}
                             className="px-3 py-3 align-middle first:pl-0 last:pr-0"
                           >
-                            {cell.renderValue() as React.ReactNode}
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
                         ))}
                       </tr>
