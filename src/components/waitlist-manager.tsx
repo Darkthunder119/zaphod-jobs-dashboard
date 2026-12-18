@@ -6,19 +6,12 @@ import { useRouter } from "next/navigation";
 import { Check, Copy, Download, Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { type Database } from "@/lib/supabase/database.types";
-import { WAITLIST_FIELDS, waitlistFieldLabel } from "@/lib/waitlist-fields";
+import { WAITLIST_FIELDS, WAITLIST_STATUS_LABELS, waitlistFieldLabel, type WaitlistStatus } from "@/lib/waitlist-fields";
 import { ErrorBanner } from "@/components/error-banner";
 
 type WaitlistEntry = Database["public"]["Tables"]["waitlist"]["Row"];
-type StatusFilter = "all" | "pending" | "approved" | "rejected" | "joined";
+type StatusFilter = "all" | WaitlistStatus;
 type AdminStatus = "pending" | "approved" | "rejected";
-
-const STATUS_LABELS: Record<string, string> = {
-  pending: "Pending",
-  approved: "Approved",
-  rejected: "Rejected",
-  joined: "Joined",
-};
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -39,11 +32,22 @@ function normalizeLinkedin(url: string | null): string | null {
 }
 
 function csvCell(value: unknown): string {
-  const text = value == null ? "" : String(value);
+  let text = value == null ? "" : String(value);
+  // Spreadsheet formula injection: a cell starting with = + - @ (or a tab or
+  // carriage return) runs as a formula when opened in Excel/Sheets.
+  if (/^[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`;
+  }
   return `"${text.replace(/"/g, '""')}"`;
 }
 
-export function WaitlistManager({ entries }: { entries: WaitlistEntry[] }) {
+export function WaitlistManager({
+  entries,
+  accountEmails,
+}: {
+  entries: WaitlistEntry[];
+  accountEmails: string[];
+}) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [fieldFilter, setFieldFilter] = useState("all");
@@ -51,6 +55,11 @@ export function WaitlistManager({ entries }: { entries: WaitlistEntry[] }) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+
+  const accountEmailSet = useMemo(
+    () => new Set(accountEmails.map((email) => email.toLowerCase())),
+    [accountEmails]
+  );
 
   // Advisory duplicate detection: same normalized LinkedIn under different
   // rows. Nothing is blocked; every row in a matching group gets the badge.
@@ -332,6 +341,11 @@ export function WaitlistManager({ entries }: { entries: WaitlistEntry[] }) {
                         >
                           {entry.email}
                         </a>
+                        <span className="block text-[11px] text-muted-foreground">
+                          {accountEmailSet.has(entry.email.toLowerCase())
+                            ? "Account exists"
+                            : "No account yet"}
+                        </span>
                       </td>
                       <td className="px-3 py-3">
                         {waitlistFieldLabel(entry.field)}
@@ -369,7 +383,7 @@ export function WaitlistManager({ entries }: { entries: WaitlistEntry[] }) {
                                 : "text-muted-foreground"
                           }`}
                         >
-                          {STATUS_LABELS[entry.status] ?? entry.status}
+                          {WAITLIST_STATUS_LABELS[entry.status as WaitlistStatus] ?? entry.status}
                         </span>
                       </td>
                       <td className="px-3 py-3 last:pr-0">

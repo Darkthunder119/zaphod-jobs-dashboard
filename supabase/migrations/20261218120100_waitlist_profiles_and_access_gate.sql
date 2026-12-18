@@ -146,7 +146,7 @@ begin
   set name = excluded.name,
       field = excluded.field,
       field_other = excluded.field_other,
-      current_role = excluded.current_role,
+      current_title = excluded.current_title,
       linkedin_url = excluded.linkedin_url,
       updated_at = now()
   where w.status = 'pending';

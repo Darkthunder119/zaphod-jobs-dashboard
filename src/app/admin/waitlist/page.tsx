@@ -12,14 +12,23 @@ export default async function WaitlistAdminPage() {
     redirect("/dashboard");
   }
 
-  const { data: entries, error } = await supabase
-    .from("waitlist")
-    .select("*")
-    .order("created_at", { ascending: false });
+  const [{ data: entries, error }, { data: profiles, error: profilesError }] =
+    await Promise.all([
+      supabase.from("waitlist").select("*").order("created_at", { ascending: false }),
+      supabase.from("profiles").select("email"),
+    ]);
 
   if (error) {
     throw new Error(error.message);
   }
+  if (profilesError) {
+    throw new Error(profilesError.message);
+  }
 
-  return <WaitlistManager entries={entries ?? []} />;
+  return (
+    <WaitlistManager
+      entries={entries ?? []}
+      accountEmails={(profiles ?? []).map((profile) => profile.email)}
+    />
+  );
 }

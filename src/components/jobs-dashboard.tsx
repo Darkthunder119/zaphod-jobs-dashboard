@@ -332,48 +332,30 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
     (target ?? searchRef.current)?.focus();
   });
 
-  const columns = useMemo<ColumnDef<Job>[]>(
-    () => [
-      {
-        accessorKey: "is_dismissed",
-        header: "Dismissed",
-        enableSorting: false,
-        enableColumnFilter: false,
-        enableGlobalFilter: false,
-        cell: ({ row, table }) => {
-          return (
-            <StatusCheckbox
-              job={row.original}
-              kind="dismissed"
-              pending={
-                table.options.meta?.pendingStatusIds.has(row.original.id) ??
-                false
-              }
-              onToggle={table.options.meta?.onStatusToggle ?? handleStatusToggle}
-            />
-          );
-        },
+  const columns = useMemo<ColumnDef<Job>[]>(() => {
+    const statusColumn = (kind: StatusKind, header: string): ColumnDef<Job> => ({
+      accessorKey: kind === "applied" ? "is_applied" : "is_dismissed",
+      header,
+      enableSorting: false,
+      enableColumnFilter: false,
+      enableGlobalFilter: false,
+      cell: ({ row, table }) => {
+        return (
+          <StatusCheckbox
+            job={row.original}
+            kind={kind}
+            pending={
+              table.options.meta?.pendingStatusIds.has(row.original.id) ?? false
+            }
+            onToggle={table.options.meta?.onStatusToggle ?? handleStatusToggle}
+          />
+        );
       },
-      {
-        accessorKey: "is_applied",
-        header: "Applied",
-        enableSorting: false,
-        enableColumnFilter: false,
-        enableGlobalFilter: false,
-        cell: ({ row, table }) => {
-          return (
-            <StatusCheckbox
-              job={row.original}
-              kind="applied"
-              pending={
-                table.options.meta?.pendingStatusIds.has(row.original.id) ??
-                false
-              }
-              onToggle={table.options.meta?.onStatusToggle ?? handleStatusToggle}
-            />
-          );
-        },
-      },
+    });
+
+    return [
+      statusColumn("dismissed", "Dismissed"),
+      statusColumn("applied", "Applied"),
       {
         accessorKey: "title",
         header: "Title",
@@ -491,9 +473,8 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
           <DateCell value={row.getValue("created_at") as string | null} />
         ),
       },
-    ],
-    [handleStatusToggle]
-  );
+    ];
+  }, [handleStatusToggle]);
 
   // TanStack Table returns functions that React Compiler cannot memoize
   // safely; the library docs recommend skipping compilation for this hook.

@@ -13,8 +13,6 @@ export const WAITLIST_FIELDS = [
   { value: "other", label: "Other" },
 ] as const;
 
-export type WaitlistField = (typeof WAITLIST_FIELDS)[number]["value"];
-
 export function waitlistFieldLabel(value: string): string {
   return WAITLIST_FIELDS.find((field) => field.value === value)?.label ?? value;
 }
@@ -27,3 +25,10 @@ export const WAITLIST_STATUSES = [
 ] as const;
 
 export type WaitlistStatus = (typeof WAITLIST_STATUSES)[number];
+
+export const WAITLIST_STATUS_LABELS: Record<WaitlistStatus, string> = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+  joined: "Joined",
+};
