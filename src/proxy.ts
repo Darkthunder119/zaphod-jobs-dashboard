@@ -36,15 +36,42 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isAuthRoute =
-    request.nextUrl.pathname === "/login" ||
-    request.nextUrl.pathname === "/auth/callback";
+  const path = request.nextUrl.pathname;
+  const isAuthRoute = path === "/login" || path === "/auth/callback";
 
   if (!user && !isAuthRoute) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  if (user && request.nextUrl.pathname === "/login") {
+  if (!user) {
+    return response;
+  }
+
+  // Access is gated on the profile created/approved via the waitlist. The
+  // own-profile RLS policy lets this read succeed with the user's session.
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("approved, role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const approved = profile?.approved === true;
+  const isAdmin = approved && profile?.role === "admin";
+  const fallback = approved ? "/dashboard" : "/pending";
+
+  if (path === "/login" && approved) {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
+  if (path.startsWith("/admin") && !isAdmin) {
+    return NextResponse.redirect(new URL(fallback, request.url));
+  }
+
+  if (path.startsWith("/dashboard") && !approved) {
+    return NextResponse.redirect(new URL("/pending", request.url));
+  }
+
+  if (path === "/pending" && approved) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
@@ -52,5 +79,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard", "/login"],
+  matcher: ["/dashboard/:path*", "/admin/:path*", "/pending", "/login"],
 };

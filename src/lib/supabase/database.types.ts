@@ -24,7 +24,7 @@ export type Database = {
           is_dismissed: boolean
           jd_hash: string | null
           location: string | null
-          match_vs_resume: string | null
+          match_vs_resume: number | null
           notes: string | null
           salary: string | null
           title: string
@@ -41,7 +41,7 @@ export type Database = {
           is_dismissed?: boolean
           jd_hash?: string | null
           location?: string | null
-          match_vs_resume?: string | null
+          match_vs_resume?: number | null
           notes?: string | null
           salary?: string | null
           title: string
@@ -57,7 +57,7 @@ export type Database = {
           is_dismissed?: boolean
           jd_hash?: string | null
           location?: string | null
-          match_vs_resume?: string | null
+          match_vs_resume?: number | null
           notes?: string | null
           salary?: string | null
           title?: string
@@ -66,13 +66,148 @@ export type Database = {
         }
         Relationships: []
       }
+      profiles: {
+        Row: {
+          approved: boolean
+          created_at: string
+          email: string
+          full_name: string | null
+          id: string
+          role: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approved?: boolean
+          created_at?: string
+          email: string
+          full_name?: string | null
+          id: string
+          role?: string
+          updated_at?: string
+        }
+        Update: {
+          approved?: boolean
+          created_at?: string
+          email?: string
+          full_name?: string | null
+          id?: string
+          role?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_job_status: {
+        Row: {
+          applied_at: string | null
+          dismissed_at: string | null
+          is_applied: boolean
+          is_dismissed: boolean
+          job_id: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied_at?: string | null
+          dismissed_at?: string | null
+          is_applied?: boolean
+          is_dismissed?: boolean
+          job_id: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          applied_at?: string | null
+          dismissed_at?: string | null
+          is_applied?: boolean
+          is_dismissed?: boolean
+          job_id?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_job_status_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      waitlist: {
+        Row: {
+          created_at: string
+          current_title: string | null
+          email: string
+          field: string
+          field_other: string | null
+          id: number
+          linkedin_url: string | null
+          name: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          current_title?: string | null
+          email: string
+          field: string
+          field_other?: string | null
+          id?: number
+          linkedin_url?: string | null
+          name: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          current_title?: string | null
+          email?: string
+          field?: string
+          field_other?: string | null
+          id?: number
+          linkedin_url?: string | null
+          name?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_approved: { Args: Record<PropertyKey, never>; Returns: boolean }
+      join_waitlist: {
+        Args: {
+          p_current_role?: string
+          p_email: string
+          p_field: string
+          p_field_other?: string
+          p_linkedin_url?: string
+          p_name: string
+        }
+        Returns: undefined
+      }
+      mark_waitlist_joined: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      set_job_applied: {
+        Args: { p_applied: boolean; p_job_id: number }
+        Returns: undefined
+      }
       set_job_dismissed: {
         Args: { p_dismissed: boolean; p_job_id: number }
+        Returns: undefined
+      }
+      set_waitlist_status: {
+        Args: { p_status: string; p_waitlist_id: number }
         Returns: undefined
       }
     }
@@ -93,12 +228,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -122,11 +257,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -147,11 +282,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -172,11 +307,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -189,11 +324,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never) = never,
+    : never = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

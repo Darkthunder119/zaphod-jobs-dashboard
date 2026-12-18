@@ -17,6 +17,11 @@ export async function GET(request: Request) {
       console.error("Auth callback error:", error);
       return NextResponse.redirect(`${origin}/login?error=auth`);
     }
+    // First successful sign-in moves an approved waitlist entry to "joined".
+    const { error: joinedError } = await supabase.rpc("mark_waitlist_joined");
+    if (joinedError) {
+      console.error("Failed to mark waitlist joined:", joinedError);
+    }
     return NextResponse.redirect(`${origin}${safeNext}`);
   }
 

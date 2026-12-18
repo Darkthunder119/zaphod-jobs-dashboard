@@ -1,16 +1,18 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { requireSession } from "@/lib/session";
 import { JobsDashboard } from "@/components/jobs-dashboard";
 
 export default async function DashboardPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, profile } = await requireSession();
 
-  if (!user) {
-    redirect("/login");
+  if (!profile?.approved) {
+    redirect("/pending");
   }
 
-  return <JobsDashboard userEmail={user.email || ""} />;
+  return (
+    <JobsDashboard
+      userEmail={user.email || ""}
+      isAdmin={profile.role === "admin"}
+    />
+  );
 }
