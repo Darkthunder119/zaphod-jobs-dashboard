@@ -126,38 +126,70 @@ function StatusCheckbox({ job, kind, pending, onToggle }: StatusCheckboxProps) {
   );
 }
 
+/**
+ * Which rows the current status filters keep in view. With no filter on, the
+ * table shows only untouched jobs; each "only" filter admits its own status,
+ * and both together admit either (a job is never both applied and dismissed).
+ */
+function matchesView(
+  job: Pick<Job, "is_applied" | "is_dismissed">,
+  appliedOnly: boolean,
+  dismissedOnly: boolean
+): boolean {
+  if (!appliedOnly && !dismissedOnly) {
+    return !job.is_applied && !job.is_dismissed;
+  }
+  if (appliedOnly && dismissedOnly) {
+    return job.is_applied || job.is_dismissed;
+  }
+  return appliedOnly ? job.is_applied : job.is_dismissed;
+}
+
 interface EmptyResultsMessageProps {
   jobsCount: number;
-  activeCount: number;
+  untouchedCount: number;
   appliedCount: number;
+  dismissedCount: number;
   appliedOnly: boolean;
-  showDismissed: boolean;
+  dismissedOnly: boolean;
 }
 
 function EmptyResultsMessage({
   jobsCount,
-  activeCount,
+  untouchedCount,
   appliedCount,
+  dismissedCount,
   appliedOnly,
-  showDismissed,
+  dismissedOnly,
 }: EmptyResultsMessageProps) {
   if (jobsCount === 0) {
     return <>Nothing in the register yet. Jobs appear here once they are added.</>;
   }
-  if (appliedOnly && appliedCount === 0) {
+  if (appliedOnly && dismissedOnly && appliedCount + dismissedCount === 0) {
+    return <>Nothing is applied or dismissed yet.</>;
+  }
+  if (appliedOnly && !dismissedOnly && appliedCount === 0) {
     return (
       <>
         No applied jobs yet. Use the Applied checkbox on a job to track it here.
       </>
     );
   }
-  // Key off the cause, not the filters: with everything dismissed the table
-  // would be empty even with the search/filters cleared.
-  if (!showDismissed && activeCount === 0) {
+  if (dismissedOnly && !appliedOnly && dismissedCount === 0) {
     return (
       <>
-        No active jobs — everything is dismissed. Turn on &quot;Show
-        dismissed&quot; to review or restore them.
+        No dismissed jobs yet. Use the Dismissed checkbox on a job to hide it
+        here.
+      </>
+    );
+  }
+  // Key off the cause, not the filters: with everything handled the table
+  // would be empty even with the search/filters cleared.
+  if (!appliedOnly && !dismissedOnly && untouchedCount === 0) {
+    return (
+      <>
+        No active jobs — everything is applied or dismissed. Use Applied only
+        or Dismissed only to review them.
       </>
     );
   }
@@ -169,20 +201,17 @@ function EmptyResultsMessage({
   );
 }
 
-function useVisibleJobs(jobs: Job[], showDismissed: boolean, appliedOnly: boolean) {
+function useVisibleJobs(jobs: Job[], appliedOnly: boolean, dismissedOnly: boolean) {
   const activeJobs = useMemo(() => jobs.filter((j) => !j.is_dismissed), [jobs]);
   const visibleJobs = useMemo(
-    () =>
-      jobs.filter(
-        (job) =>
-          (showDismissed || !job.is_dismissed) && (!appliedOnly || job.is_applied)
-      ),
-    [jobs, showDismissed, appliedOnly]
+    () => jobs.filter((job) => matchesView(job, appliedOnly, dismissedOnly)),
+    [jobs, appliedOnly, dismissedOnly]
   );
   const appliedCount = useMemo(
-    () => activeJobs.filter((j) => j.is_applied).length,
-    [activeJobs]
+    () => jobs.filter((j) => j.is_applied).length,
+    [jobs]
   );
+  const dismissedCount = jobs.length - activeJobs.length;
   const counts = useMemo(
     () => ({
       remote: activeJobs.filter((j) => j.workplace_mode === "remote").length,
@@ -194,8 +223,9 @@ function useVisibleJobs(jobs: Job[], showDismissed: boolean, appliedOnly: boolea
   return {
     activeJobs,
     visibleJobs,
-    dismissedCount: jobs.length - activeJobs.length,
+    dismissedCount,
     appliedCount,
+    untouchedCount: jobs.length - appliedCount - dismissedCount,
     counts,
   };
 }
@@ -224,7 +254,7 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 25 });
-  const [showDismissed, setShowDismissed] = useState(false);
+  const [dismissedOnly, setDismissedOnly] = useState(false);
   const [appliedOnly, setAppliedOnly] = useState(false);
 
   const {
@@ -243,18 +273,25 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
   const [pendingStatusIds, setPendingStatusIds] = useState<
     ReadonlySet<number>
   >(() => new Set());
-  // Set when a dismissal unmounts a row: which row disappeared, and which
-  // row's checkbox should receive focus afterwards.
+  // Set when a status change unmounts a row: which row disappeared, which
+  // checkbox column it was, and which row should receive focus afterwards.
   const pendingFocusRef = useRef<{
-    dismissedJobId: number;
+    jobId: number;
+    kind: StatusKind;
     nextJobId: number | null;
   } | null>(null);
 
   const searchRef = useRef<HTMLInputElement>(null);
 
-  // Dismissed jobs are hidden unless "Show dismissed" is on.
-  const { activeJobs, visibleJobs, dismissedCount, appliedCount, counts } =
-    useVisibleJobs(jobs, showDismissed, appliedOnly);
+  // Default view: only untouched jobs. The toggles switch to status-only views.
+  const {
+    activeJobs,
+    visibleJobs,
+    dismissedCount,
+    appliedCount,
+    untouchedCount,
+    counts,
+  } = useVisibleJobs(jobs, appliedOnly, dismissedOnly);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -277,12 +314,24 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
   const handleStatusToggle = useCallback(
     (jobId: number, kind: StatusKind, checked: boolean) => {
       if (pendingStatusIds.has(jobId)) return;
-      // If this dismissal will unmount the row, remember which row should get
-      // focus once it is gone (by job id, since DOM order shifts).
-      if (kind === "dismissed" && checked && !showDismissed) {
+
+      // If the change will unmount this row (it no longer matches the current
+      // filter), remember which checkbox should get focus once it is gone.
+      const job = jobs.find((entry) => entry.id === jobId);
+      const nextState =
+        kind === "applied"
+          ? {
+              is_applied: checked,
+              is_dismissed: checked ? false : job?.is_dismissed ?? false,
+            }
+          : {
+              is_dismissed: checked,
+              is_applied: checked ? false : job?.is_applied ?? false,
+            };
+      if (job && !matchesView(nextState, appliedOnly, dismissedOnly)) {
         const boxes = Array.from(
           document.querySelectorAll<HTMLInputElement>(
-            '[data-status-checkbox][data-status-kind="dismissed"]'
+            `[data-status-checkbox][data-status-kind="${kind}"]`
           )
         );
         const index = boxes.findIndex(
@@ -290,10 +339,12 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
         );
         const next = boxes[index + 1];
         pendingFocusRef.current = {
-          dismissedJobId: jobId,
+          jobId,
+          kind,
           nextJobId: next ? Number(next.dataset.jobId) : null,
         };
       }
+
       setPendingStatusIds((prev) => new Set(prev).add(jobId));
       const mutate = kind === "applied" ? setApplied : setDismissed;
       mutate(
@@ -308,25 +359,25 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
         }
       );
     },
-    [setApplied, setDismissed, pendingStatusIds, showDismissed]
+    [setApplied, setDismissed, pendingStatusIds, jobs, appliedOnly, dismissedOnly]
   );
 
   // No dependency array on purpose: the ref is set during the click, but the
   // row only unmounts on a later render (TanStack Query delivers the optimistic
   // cache update through its scheduler), so re-check after every render until
-  // the dismissed row is actually gone from the DOM.
+  // the row is actually gone from the DOM.
   useEffect(() => {
     const pendingFocus = pendingFocusRef.current;
     if (!pendingFocus) return;
-    const dismissedStillMounted = document.querySelector(
-      `[data-status-checkbox][data-status-kind="dismissed"][data-job-id="${pendingFocus.dismissedJobId}"]`
+    const stillMounted = document.querySelector(
+      `[data-status-checkbox][data-status-kind="${pendingFocus.kind}"][data-job-id="${pendingFocus.jobId}"]`
     );
-    if (dismissedStillMounted) return;
+    if (stillMounted) return;
     pendingFocusRef.current = null;
     const target =
       pendingFocus.nextJobId !== null
         ? document.querySelector<HTMLInputElement>(
-            `[data-status-checkbox][data-status-kind="dismissed"][data-job-id="${pendingFocus.nextJobId}"]:not(:disabled)`
+            `[data-status-checkbox][data-status-kind="${pendingFocus.kind}"][data-job-id="${pendingFocus.nextJobId}"]:not(:disabled)`
           )
         : null;
     (target ?? searchRef.current)?.focus();
@@ -595,6 +646,14 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
   const rowCount = table.getRowModel().rows.length;
   const totalJobs = visibleJobs.length;
   const { remote: remoteCount, hybrid: hybridCount, onsite: onsiteCount } = counts;
+  const statusFilterLabel =
+    appliedOnly && dismissedOnly
+      ? "applied or dismissed"
+      : appliedOnly
+        ? "applied"
+        : dismissedOnly
+          ? "dismissed"
+          : null;
 
   // Stat strip entries are data-driven so the markup and the glyph code
   // live in one place instead of six near-identical blocks.
@@ -790,16 +849,16 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
               </div>
 
               <button
-                onClick={() => setShowDismissed((prev) => !prev)}
-                aria-pressed={showDismissed}
-                aria-label={`Show dismissed jobs (${dismissedCount} dismissed)`}
+                onClick={() => setDismissedOnly((prev) => !prev)}
+                aria-pressed={dismissedOnly}
+                aria-label={`Show dismissed jobs only (${dismissedCount} dismissed)`}
                 className={`cursor-pointer border-b py-1 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
-                  showDismissed
+                  dismissedOnly
                     ? "border-foreground text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Show dismissed ({dismissedCount})
+                Dismissed only ({dismissedCount})
               </button>
 
               <button
@@ -952,10 +1011,11 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
                       <p className="mx-auto max-w-md text-sm text-muted-foreground">
                         <EmptyResultsMessage
                           jobsCount={jobs.length}
-                          activeCount={activeJobs.length}
+                          untouchedCount={untouchedCount}
                           appliedCount={appliedCount}
+                          dismissedCount={dismissedCount}
                           appliedOnly={appliedOnly}
-                          showDismissed={showDismissed}
+                          dismissedOnly={dismissedOnly}
                         />
                       </p>
                     </td>
@@ -1053,9 +1113,9 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
 
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           Showing {rowCount} of {totalJobs} jobs
-          {showDismissed
-            ? " including dismissed jobs."
-            : ` excluding ${dismissedCount} dismissed jobs.`}
+          {statusFilterLabel
+            ? ` filtered to ${statusFilterLabel} jobs.`
+            : ` excluding ${appliedCount} applied and ${dismissedCount} dismissed jobs.`}
           {globalFilter && ` filtered by search term "${globalFilter}"`}
           {currentWorkplaceFilter.length > 0 &&
             ` filtered by workplace modes: ${currentWorkplaceFilter.join(", ")}`}
