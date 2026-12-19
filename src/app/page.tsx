@@ -7,9 +7,15 @@ export default async function Home() {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (user) {
-    redirect("/dashboard");
+  if (!user) {
+    redirect("/join");
   }
 
-  redirect("/login");
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("approved")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  redirect(profile?.approved ? "/dashboard" : "/pending");
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, Suspense } from "react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useTheme } from "@/components/theme-provider";
@@ -204,6 +205,16 @@ export default function LoginPage() {
               <p className="text-xs text-muted-foreground">
                 One link, no password. We&apos;ll email you a secure sign-in
                 link.
+              </p>
+
+              <p className="text-xs text-muted-foreground">
+                Not on the list yet?{" "}
+                <Link
+                  href="/join"
+                  className="underline underline-offset-4 hover:decoration-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Join the waitlist
+                </Link>
               </p>
             </form>
           )}

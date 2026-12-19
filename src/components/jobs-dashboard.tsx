@@ -19,9 +19,10 @@ import {
   type ColumnFiltersState,
   type RowData,
 } from "@tanstack/react-table";
-import { useJobs, useSetJobDismissed, type Job } from "@/hooks/use-jobs";
+import { useJobs, useSetJobApplied, useSetJobDismissed, type Job } from "@/hooks/use-jobs";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useTheme } from "@/components/theme-provider";
 import { ErrorBanner } from "@/components/error-banner";
@@ -84,22 +85,41 @@ function DateCell({ value }: { value: string | null }) {
   );
 }
 
-interface DismissCheckboxProps {
+type StatusKind = "applied" | "dismissed";
+
+interface StatusCheckboxProps {
   job: Job;
+  kind: StatusKind;
   pending: boolean;
-  onToggle: (jobId: number, dismissed: boolean) => void;
+  onToggle: (jobId: number, kind: StatusKind, checked: boolean) => void;
 }
 
-function DismissCheckbox({ job, pending, onToggle }: DismissCheckboxProps) {
-  const label = `${job.is_dismissed ? "Restore" : "Dismiss"} ${job.title} at ${job.company_name}`;
+function StatusCheckbox({ job, kind, pending, onToggle }: StatusCheckboxProps) {
+  const checked = kind === "applied" ? job.is_applied : job.is_dismissed;
+  const timestamp = kind === "applied" ? job.applied_at : job.dismissed_at;
+  const action = checked
+    ? kind === "applied"
+      ? "Clear applied"
+      : "Restore"
+    : kind === "applied"
+      ? "Mark applied"
+      : "Dismiss";
+  const label = `${action}: ${job.title} at ${job.company_name}`;
+
   return (
     <input
       type="checkbox"
-      checked={job.is_dismissed}
+      checked={checked}
       disabled={pending}
-      onChange={(e) => onToggle(job.id, e.target.checked)}
+      onChange={(e) => onToggle(job.id, kind, e.target.checked)}
       aria-label={label}
-      data-dismiss-checkbox
+      title={
+        timestamp
+          ? `${kind === "applied" ? "Applied" : "Dismissed"} ${dayFormatter.format(new Date(timestamp))}`
+          : undefined
+      }
+      data-status-checkbox
+      data-status-kind={kind}
       data-job-id={job.id}
       className="h-4 w-4 cursor-pointer rounded-sm accent-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40"
     />
@@ -109,16 +129,27 @@ function DismissCheckbox({ job, pending, onToggle }: DismissCheckboxProps) {
 interface EmptyResultsMessageProps {
   jobsCount: number;
   activeCount: number;
+  appliedCount: number;
+  appliedOnly: boolean;
   showDismissed: boolean;
 }
 
 function EmptyResultsMessage({
   jobsCount,
   activeCount,
+  appliedCount,
+  appliedOnly,
   showDismissed,
 }: EmptyResultsMessageProps) {
   if (jobsCount === 0) {
     return <>Nothing in the register yet. Jobs appear here once they are added.</>;
+  }
+  if (appliedOnly && appliedCount === 0) {
+    return (
+      <>
+        No applied jobs yet. Use the Applied checkbox on a job to track it here.
+      </>
+    );
   }
   // Key off the cause, not the filters: with everything dismissed the table
   // would be empty even with the search/filters cleared.
@@ -138,11 +169,19 @@ function EmptyResultsMessage({
   );
 }
 
-function useVisibleJobs(jobs: Job[], showDismissed: boolean) {
+function useVisibleJobs(jobs: Job[], showDismissed: boolean, appliedOnly: boolean) {
   const activeJobs = useMemo(() => jobs.filter((j) => !j.is_dismissed), [jobs]);
   const visibleJobs = useMemo(
-    () => (showDismissed ? jobs : activeJobs),
-    [jobs, activeJobs, showDismissed]
+    () =>
+      jobs.filter(
+        (job) =>
+          (showDismissed || !job.is_dismissed) && (!appliedOnly || job.is_applied)
+      ),
+    [jobs, showDismissed, appliedOnly]
+  );
+  const appliedCount = useMemo(
+    () => activeJobs.filter((j) => j.is_applied).length,
+    [activeJobs]
   );
   const counts = useMemo(
     () => ({
@@ -156,6 +195,7 @@ function useVisibleJobs(jobs: Job[], showDismissed: boolean) {
     activeJobs,
     visibleJobs,
     dismissedCount: jobs.length - activeJobs.length,
+    appliedCount,
     counts,
   };
 }
@@ -164,16 +204,17 @@ function useVisibleJobs(jobs: Job[], showDismissed: boolean) {
 declare module "@tanstack/react-table" {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- must match TableMeta<TData> to merge
   interface TableMeta<TData extends RowData> {
-    pendingDismissIds: ReadonlySet<number>;
-    onDismissToggle: (jobId: number, dismissed: boolean) => void;
+    pendingStatusIds: ReadonlySet<number>;
+    onStatusToggle: (jobId: number, kind: StatusKind, checked: boolean) => void;
   }
 }
 
 interface JobsDashboardProps {
   userEmail: string;
+  isAdmin?: boolean;
 }
 
-export function JobsDashboard({ userEmail }: JobsDashboardProps) {
+export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps) {
   const { data: jobs = [], isLoading, error, refetch } = useJobs();
   const router = useRouter();
   const { isDark, toggleTheme } = useTheme();
@@ -184,16 +225,22 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
   const [globalFilter, setGlobalFilter] = useState("");
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 25 });
   const [showDismissed, setShowDismissed] = useState(false);
+  const [appliedOnly, setAppliedOnly] = useState(false);
 
   const {
-    mutate: dismissJob,
+    mutate: setApplied,
+    isError: isAppliedError,
+    reset: resetAppliedError,
+  } = useSetJobApplied();
+  const {
+    mutate: setDismissed,
     isError: isDismissError,
     reset: resetDismissError,
   } = useSetJobDismissed();
   // Per-job pending set: a single mutation's isPending/variables only track
-  // the latest call, so concurrent dismissals would re-enable each other's
+  // the latest call, so concurrent changes would re-enable each other's
   // checkboxes. State (not a ref) so the checkboxes re-render when it changes.
-  const [pendingDismissIds, setPendingDismissIds] = useState<
+  const [pendingStatusIds, setPendingStatusIds] = useState<
     ReadonlySet<number>
   >(() => new Set());
   // Set when a dismissal unmounts a row: which row disappeared, and which
@@ -206,10 +253,8 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Dismissed jobs are hidden unless "Show dismissed" is on.
-  const { activeJobs, visibleJobs, dismissedCount, counts } = useVisibleJobs(
-    jobs,
-    showDismissed
-  );
+  const { activeJobs, visibleJobs, dismissedCount, appliedCount, counts } =
+    useVisibleJobs(jobs, showDismissed, appliedOnly);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -229,14 +274,16 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     router.push("/login");
   }, [supabase, router]);
 
-  const handleDismissToggle = useCallback(
-    (jobId: number, dismissed: boolean) => {
-      if (pendingDismissIds.has(jobId)) return;
+  const handleStatusToggle = useCallback(
+    (jobId: number, kind: StatusKind, checked: boolean) => {
+      if (pendingStatusIds.has(jobId)) return;
       // If this dismissal will unmount the row, remember which row should get
       // focus once it is gone (by job id, since DOM order shifts).
-      if (dismissed && !showDismissed) {
+      if (kind === "dismissed" && checked && !showDismissed) {
         const boxes = Array.from(
-          document.querySelectorAll<HTMLInputElement>("[data-dismiss-checkbox]")
+          document.querySelectorAll<HTMLInputElement>(
+            '[data-status-checkbox][data-status-kind="dismissed"]'
+          )
         );
         const index = boxes.findIndex(
           (box) => box.dataset.jobId === String(jobId)
@@ -247,12 +294,13 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           nextJobId: next ? Number(next.dataset.jobId) : null,
         };
       }
-      setPendingDismissIds((prev) => new Set(prev).add(jobId));
-      dismissJob(
-        { jobId, dismissed },
+      setPendingStatusIds((prev) => new Set(prev).add(jobId));
+      const mutate = kind === "applied" ? setApplied : setDismissed;
+      mutate(
+        { jobId, value: checked },
         {
           onSettled: () =>
-            setPendingDismissIds((prev) => {
+            setPendingStatusIds((prev) => {
               const next = new Set(prev);
               next.delete(jobId);
               return next;
@@ -260,7 +308,7 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
         }
       );
     },
-    [dismissJob, pendingDismissIds, showDismissed]
+    [setApplied, setDismissed, pendingStatusIds, showDismissed]
   );
 
   // No dependency array on purpose: the ref is set during the click, but the
@@ -271,40 +319,43 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     const pendingFocus = pendingFocusRef.current;
     if (!pendingFocus) return;
     const dismissedStillMounted = document.querySelector(
-      `[data-dismiss-checkbox][data-job-id="${pendingFocus.dismissedJobId}"]`
+      `[data-status-checkbox][data-status-kind="dismissed"][data-job-id="${pendingFocus.dismissedJobId}"]`
     );
     if (dismissedStillMounted) return;
     pendingFocusRef.current = null;
     const target =
       pendingFocus.nextJobId !== null
         ? document.querySelector<HTMLInputElement>(
-            `[data-dismiss-checkbox][data-job-id="${pendingFocus.nextJobId}"]:not(:disabled)`
+            `[data-status-checkbox][data-status-kind="dismissed"][data-job-id="${pendingFocus.nextJobId}"]:not(:disabled)`
           )
         : null;
     (target ?? searchRef.current)?.focus();
   });
 
-  const columns = useMemo<ColumnDef<Job>[]>(
-    () => [
-      {
-        accessorKey: "is_dismissed",
-        header: "Dismissed",
-        enableSorting: false,
-        enableColumnFilter: false,
-        enableGlobalFilter: false,
-        cell: ({ row, table }) => {
-          return (
-            <DismissCheckbox
-              job={row.original}
-              pending={
-                table.options.meta?.pendingDismissIds.has(row.original.id) ??
-                false
-              }
-              onToggle={table.options.meta?.onDismissToggle ?? handleDismissToggle}
-            />
-          );
-        },
+  const columns = useMemo<ColumnDef<Job>[]>(() => {
+    const statusColumn = (kind: StatusKind, header: string): ColumnDef<Job> => ({
+      accessorKey: kind === "applied" ? "is_applied" : "is_dismissed",
+      header,
+      enableSorting: false,
+      enableColumnFilter: false,
+      enableGlobalFilter: false,
+      cell: ({ row, table }) => {
+        return (
+          <StatusCheckbox
+            job={row.original}
+            kind={kind}
+            pending={
+              table.options.meta?.pendingStatusIds.has(row.original.id) ?? false
+            }
+            onToggle={table.options.meta?.onStatusToggle ?? handleStatusToggle}
+          />
+        );
       },
+    });
+
+    return [
+      statusColumn("dismissed", "Dismissed"),
+      statusColumn("applied", "Applied"),
       {
         accessorKey: "title",
         header: "Title",
@@ -422,9 +473,8 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           <DateCell value={row.getValue("created_at") as string | null} />
         ),
       },
-    ],
-    [handleDismissToggle]
-  );
+    ];
+  }, [handleStatusToggle]);
 
   // TanStack Table returns functions that React Compiler cannot memoize
   // safely; the library docs recommend skipping compilation for this hook.
@@ -444,8 +494,8 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
     onPaginationChange: setPagination,
     autoResetPageIndex: false,
     meta: {
-      pendingDismissIds,
-      onDismissToggle: handleDismissToggle,
+      pendingStatusIds,
+      onStatusToggle: handleStatusToggle,
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -589,10 +639,10 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
       ariaLabel: `${dismissedCount} dismissed jobs`,
     },
     {
-      label: "Showing",
-      value: rowCount,
+      label: "Applied",
+      value: appliedCount,
       valueClassName: "text-foreground",
-      ariaLabel: `Showing ${rowCount} of ${totalJobs} jobs`,
+      ariaLabel: `${appliedCount} applied jobs`,
     },
   ];
 
@@ -621,6 +671,14 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <ThemeToggle isDark={isDark} onToggle={toggleTheme} />
+              {isAdmin && (
+                <Link
+                  href="/admin/waitlist"
+                  className="inline-flex items-center rounded-sm px-2 py-1.5 text-sm text-foreground underline-offset-4 transition-colors hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                >
+                  Waitlist
+                </Link>
+              )}
               <button
                 onClick={handleLogout}
                 aria-label="Sign out of your account"
@@ -743,6 +801,19 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
               >
                 Show dismissed ({dismissedCount})
               </button>
+
+              <button
+                onClick={() => setAppliedOnly((prev) => !prev)}
+                aria-pressed={appliedOnly}
+                aria-label={`Show applied jobs only (${appliedCount} applied)`}
+                className={`cursor-pointer border-b py-1 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+                  appliedOnly
+                    ? "border-foreground text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Applied only ({appliedCount})
+              </button>
             </div>
           </div>
 
@@ -783,13 +854,16 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
           )}
         </div>
 
-        {isDismissError && (
+        {(isDismissError || isAppliedError) && (
           <ErrorBanner
             className="mb-4"
-            onDismiss={() => resetDismissError()}
+            onDismiss={() => {
+              resetDismissError();
+              resetAppliedError();
+            }}
             dismissLabel="Dismiss error"
           >
-            Failed to update the dismissed state. Your change was reverted.
+            Failed to update the job status. Your change was reverted.
           </ErrorBanner>
         )}
 
@@ -879,6 +953,8 @@ export function JobsDashboard({ userEmail }: JobsDashboardProps) {
                         <EmptyResultsMessage
                           jobsCount={jobs.length}
                           activeCount={activeJobs.length}
+                          appliedCount={appliedCount}
+                          appliedOnly={appliedOnly}
                           showDismissed={showDismissed}
                         />
                       </p>
