@@ -18,6 +18,37 @@ export type Job = JobRow & {
   dismissed_at: string | null;
 };
 
+export type StatusKind = "applied" | "dismissed";
+
+/**
+ * Optimistic patch for a status toggle, shared by the mutation below and the
+ * dashboard's focus prediction so the two can't drift. Applied and dismissed
+ * are mutually exclusive, so setting one clears the other.
+ */
+export function applyStatusChange(
+  job: Job,
+  kind: StatusKind,
+  value: boolean,
+  now: string = new Date().toISOString()
+): Job {
+  if (kind === "applied") {
+    return {
+      ...job,
+      is_applied: value,
+      applied_at: value ? job.applied_at ?? now : null,
+      is_dismissed: value ? false : job.is_dismissed,
+      dismissed_at: value ? null : job.dismissed_at,
+    };
+  }
+  return {
+    ...job,
+    is_dismissed: value,
+    dismissed_at: value ? job.dismissed_at ?? now : null,
+    is_applied: value ? false : job.is_applied,
+    applied_at: value ? null : job.applied_at,
+  };
+}
+
 /**
  * Reads are gated by RLS: `jobs` is readable only by approved users, and
  * `user_job_status` returns only the caller's own rows, so no per-user filter
@@ -103,28 +134,10 @@ function useSetJobStatus(kind: "applied" | "dismissed") {
         .getQueryData<Job[]>(["jobs"])
         ?.find((job) => job.id === jobId);
 
-      const now = new Date().toISOString();
-
       queryClient.setQueryData<Job[]>(["jobs"], (old) =>
-        old?.map((job) => {
-          if (job.id !== jobId) return job;
-          if (kind === "applied") {
-            return {
-              ...job,
-              is_applied: value,
-              applied_at: value ? job.applied_at ?? now : null,
-              is_dismissed: value ? false : job.is_dismissed,
-              dismissed_at: value ? null : job.dismissed_at,
-            };
-          }
-          return {
-            ...job,
-            is_dismissed: value,
-            dismissed_at: value ? job.dismissed_at ?? now : null,
-            is_applied: value ? false : job.is_applied,
-            applied_at: value ? null : job.applied_at,
-          };
-        })
+        old?.map((job) =>
+          job.id === jobId ? applyStatusChange(job, kind, value) : job
+        )
       );
 
       return { previous };
