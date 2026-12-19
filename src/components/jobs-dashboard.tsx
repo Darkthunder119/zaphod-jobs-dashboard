@@ -19,7 +19,7 @@ import {
   type ColumnFiltersState,
   type RowData,
 } from "@tanstack/react-table";
-import { useJobs, useSetJobApplied, useSetJobDismissed, type Job } from "@/hooks/use-jobs";
+import { useJobs, useSetJobApplied, useSetJobDismissed, applyStatusChange, type Job, type StatusKind } from "@/hooks/use-jobs";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -84,8 +84,6 @@ function DateCell({ value }: { value: string | null }) {
     </time>
   );
 }
-
-type StatusKind = "applied" | "dismissed";
 
 interface StatusCheckboxProps {
   job: Job;
@@ -184,12 +182,19 @@ function EmptyResultsMessage({
     );
   }
   // Key off the cause, not the filters: with everything handled the table
-  // would be empty even with the search/filters cleared.
+  // would be empty even with the search/filters cleared. Point only at the
+  // filters that actually have rows.
   if (!appliedOnly && !dismissedOnly && untouchedCount === 0) {
+    const reviewFilters = [
+      appliedCount > 0 ? "Applied only" : null,
+      dismissedCount > 0 ? "Dismissed only" : null,
+    ].filter((label): label is string => label !== null);
     return (
       <>
-        No active jobs — everything is applied or dismissed. Use Applied only
-        or Dismissed only to review them.
+        No active jobs.{" "}
+        {reviewFilters.length > 0
+          ? `Use ${reviewFilters.join(" or ")} to review them.`
+          : ""}
       </>
     );
   }
@@ -202,7 +207,10 @@ function EmptyResultsMessage({
 }
 
 function useVisibleJobs(jobs: Job[], appliedOnly: boolean, dismissedOnly: boolean) {
-  const activeJobs = useMemo(() => jobs.filter((j) => !j.is_dismissed), [jobs]);
+  const untouchedJobs = useMemo(
+    () => jobs.filter((job) => matchesView(job, false, false)),
+    [jobs]
+  );
   const visibleJobs = useMemo(
     () => jobs.filter((job) => matchesView(job, appliedOnly, dismissedOnly)),
     [jobs, appliedOnly, dismissedOnly]
@@ -211,21 +219,23 @@ function useVisibleJobs(jobs: Job[], appliedOnly: boolean, dismissedOnly: boolea
     () => jobs.filter((j) => j.is_applied).length,
     [jobs]
   );
-  const dismissedCount = jobs.length - activeJobs.length;
+  const dismissedCount = useMemo(
+    () => jobs.filter((j) => j.is_dismissed).length,
+    [jobs]
+  );
   const counts = useMemo(
     () => ({
-      remote: activeJobs.filter((j) => j.workplace_mode === "remote").length,
-      hybrid: activeJobs.filter((j) => j.workplace_mode === "hybrid").length,
-      onsite: activeJobs.filter((j) => j.workplace_mode === "onsite").length,
+      remote: untouchedJobs.filter((j) => j.workplace_mode === "remote").length,
+      hybrid: untouchedJobs.filter((j) => j.workplace_mode === "hybrid").length,
+      onsite: untouchedJobs.filter((j) => j.workplace_mode === "onsite").length,
     }),
-    [activeJobs]
+    [untouchedJobs]
   );
   return {
-    activeJobs,
     visibleJobs,
     dismissedCount,
     appliedCount,
-    untouchedCount: jobs.length - appliedCount - dismissedCount,
+    untouchedCount: untouchedJobs.length,
     counts,
   };
 }
@@ -285,7 +295,6 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
 
   // Default view: only untouched jobs. The toggles switch to status-only views.
   const {
-    activeJobs,
     visibleJobs,
     dismissedCount,
     appliedCount,
@@ -318,17 +327,14 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
       // If the change will unmount this row (it no longer matches the current
       // filter), remember which checkbox should get focus once it is gone.
       const job = jobs.find((entry) => entry.id === jobId);
-      const nextState =
-        kind === "applied"
-          ? {
-              is_applied: checked,
-              is_dismissed: checked ? false : job?.is_dismissed ?? false,
-            }
-          : {
-              is_dismissed: checked,
-              is_applied: checked ? false : job?.is_applied ?? false,
-            };
-      if (job && !matchesView(nextState, appliedOnly, dismissedOnly)) {
+      if (
+        job &&
+        !matchesView(
+          applyStatusChange(job, kind, checked),
+          appliedOnly,
+          dismissedOnly
+        )
+      ) {
         const boxes = Array.from(
           document.querySelectorAll<HTMLInputElement>(
             `[data-status-checkbox][data-status-kind="${kind}"]`
@@ -666,9 +672,9 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
   }[] = [
     {
       label: "Active jobs",
-      value: activeJobs.length,
+      value: untouchedCount,
       valueClassName: "text-foreground",
-      ariaLabel: `${activeJobs.length} active jobs`,
+      ariaLabel: `${untouchedCount} active jobs`,
     },
     {
       label: "Remote",
@@ -851,27 +857,29 @@ export function JobsDashboard({ userEmail, isAdmin = false }: JobsDashboardProps
               <button
                 onClick={() => setDismissedOnly((prev) => !prev)}
                 aria-pressed={dismissedOnly}
-                aria-label={`Show dismissed jobs only (${dismissedCount} dismissed)`}
+                aria-label={`Dismissed filter (${dismissedCount} dismissed)`}
                 className={`cursor-pointer border-b py-1 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   dismissedOnly
                     ? "border-foreground text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Dismissed only ({dismissedCount})
+                Dismissed{appliedOnly && dismissedOnly ? "" : " only"} (
+                {dismissedCount})
               </button>
 
               <button
                 onClick={() => setAppliedOnly((prev) => !prev)}
                 aria-pressed={appliedOnly}
-                aria-label={`Show applied jobs only (${appliedCount} applied)`}
+                aria-label={`Applied filter (${appliedCount} applied)`}
                 className={`cursor-pointer border-b py-1 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                   appliedOnly
                     ? "border-foreground text-foreground"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Applied only ({appliedCount})
+                Applied{appliedOnly && dismissedOnly ? "" : " only"} (
+                {appliedCount})
               </button>
             </div>
           </div>
